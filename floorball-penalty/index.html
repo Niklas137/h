@@ -1717,7 +1717,9 @@ function trikotTextur(F, nummer, name, kuerzel) {
     g.globalAlpha = 0.06; g.fillStyle = '#000'; for (let y = 0; y < H; y += 5) for (let x = (y / 5) % 2 * 2.5; x < W; x += 5) g.fillRect(x, y, 1.8, 1.8); g.globalAlpha = 1;
     // Bündchen (Saum, Kragen) und V-Ausschnitt vorn (Naht bei u = 0/1)
     g.fillStyle = S; g.fillRect(0, H - 12, W, 12); g.fillRect(0, 0, W, 16);
-    for (const o of [0, W]) { g.fillStyle = S; g.beginPath(); g.moveTo(o - 72, 0); g.lineTo(o + 72, 0); g.lineTo(o, 80); g.closePath(); g.fill(); g.fillStyle = '#17181c'; g.beginPath(); g.moveTo(o - 52, 0); g.lineTo(o + 52, 0); g.lineTo(o, 58); g.closePath(); g.fill(); }
+    // Rundkragen mit kurzer Kerbe in der Zweitfarbe (ein tiefes, dunkles V wirkte von vorn wie eine Krawatte)
+    for (const o of [0, W]) { g.fillStyle = S; g.beginPath(); g.moveTo(o - 46, 0); g.lineTo(o + 46, 0); g.quadraticCurveTo(o + 20, 22, o, 30); g.quadraticCurveTo(o - 20, 22, o - 46, 0); g.closePath(); g.fill(); }
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, 16, W, 3);                                     // Steppnaht unter dem Kragenbündchen
     const tf = textFarbe(P), rand = farbAbstand(tf, S) > 150 ? S : (helligkeit(P) > 0.5 ? '#000' : '#fff'), gemustert = F.muster !== 'uni';
     const feld = (x, y, w, h) => { if (!gemustert) return; g.fillStyle = P; g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, 12); g.fill(); };
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
@@ -2010,7 +2012,7 @@ function ohrGeometrie(sx) {
   return teilGeo(g, sx * 0.084, -0.006, -0.008, -0.18, sx * 0.32, 0);                          // nach hinten geneigt, abstehend, Mitte etwa zwischen Auge und Nasenboden
 }
 /** Kapselstück zwischen zwei Punkten (für Finger). */
-function glied(a, b, r) { const A = new V3(...a), B = new V3(...b), l = A.distanceTo(B), g = new THREE.CapsuleGeometry(r, l, 3, 7); g.applyQuaternion(new Q4().setFromUnitVectors(ACHSE_Y, B.clone().sub(A).normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); return g; }
+function glied(a, b, r) { const A = new V3(...a), B = new V3(...b), l = A.distanceTo(B), g = new THREE.CapsuleGeometry(r, l, 4, 12); g.applyQuaternion(new Q4().setFromUnitVectors(ACHSE_Y, B.clone().sub(A).normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); return g; }
 /**
  * Hand. Handgelenk im Ursprung, die Hand zeigt nach −Y, der Handrücken nach −Z.
  * 'faust': Finger schließen sich um eine Stange entlang der X-Achse durch (0, −GRIFF, 0). 'offen': flache Hand, Finger leicht gebeugt.
@@ -2019,13 +2021,15 @@ function glied(a, b, r) { const A = new V3(...a), B = new V3(...b), l = A.distan
 function handGeometrie(art, daumen, dick = 1) {
   const T = [], r = 0.0088 * dick, C = [-GRIFF, 0.004], rf = 0.0135 + r;                        // Mittelpunkt der Stange (y, z) und Bahnradius der Finger
   const bogen = (w) => [C[0] + rf * Math.cos(w), C[1] + rf * Math.sin(w)];
-  T.push(teilGeo(new THREE.CapsuleGeometry(0.027 * dick, 0.036, 4, 10), 0, -0.043, -0.017, 0, 0, 0, 1.42, 1, 0.5));                // Mittelhand
+  T.push(teilGeo(new THREE.CapsuleGeometry(0.027 * dick, 0.04, 6, 16), 0, -0.045, -0.016, 0, 0, 0, 1.4, 1, 0.44));                // Mittelhand
   T.push(teilGeo(new THREE.CapsuleGeometry(0.026 * dick, 0.02, 4, 10), 0, -0.006, -0.006, 0, 0, 0, 1.05, 1, 0.78));                // Handgelenk
   if (art === 'faust') {
     const winkel = [-2.3, -3.3, -4.55, -5.6];                                                   // Fingerbahn um die Stange (Knöchel → Fingerspitze)
     for (let i = 0; i < 4; i++) {
       const x = daumen * (0.024 - i * 0.0185), k = 1 - Math.abs(i - 1.3) * 0.05;
-      for (let s = 0; s < 3; s++) { const a = bogen(winkel[s]), b = bogen(winkel[s + 1]); T.push(glied([x, a[0], a[1] * k], [x, b[0], b[1] * k], r)); }
+      const lf = i === 3 ? 0.88 : 1;                                                              // kleiner Finger etwas dünner
+      for (let s = 0; s < 3; s++) { const a = bogen(winkel[s]), b = bogen(winkel[s + 1]); T.push(glied([x, a[0], a[1] * k], [x, b[0], b[1] * k], r * lf * [1.08, 0.97, 0.84][s])); }
+      const kn = bogen(winkel[0]); T.push(teilGeo(new THREE.SphereGeometry(r * 1.22 * lf, 12, 9), x, kn[0], kn[1] * k));   // Fingerknöchel
     }
     const d0 = bogen(0.35), d1 = bogen(1.25);
     T.push(glied([daumen * 0.036, -0.03, -0.008], [daumen * 0.04, d0[0], d0[1]], r * 1.15)); T.push(glied([daumen * 0.04, d0[0], d0[1]], [daumen * 0.03, d1[0], d1[1]], r * 1.05));
@@ -2186,7 +2190,7 @@ class Figur {
     const schX = wy('schulterL').x, schZ = wy('schulterL').z, hX = wy('huefteL').x;
     // Trikot-Rumpf, locker geschnitten; der Saum hängt am Feder-Knochen und schwingt nach
     schlauch([[B - 0.13, 0.186, 0.142, 0, 1, 1.02], [B - 0.06, 0.179, 0.136], [B + 0.02, 0.169, 0.128], [W, 0.163, 0.122], [W + 0.08, 0.164, 0.123, 0.004], [R - 0.04, 0.171, 0.128, 0.008, 1.03, 1],
-      [R + 0.04, 0.183, 0.133, 0.012, 1.06, 1], [R + 0.11, 0.193, 0.133, 0.01, 1.05, 1.03], [R + 0.17, 0.197, 0.126, 0, 1, 1.05], [R + 0.21, 0.183, 0.112, -0.005], [R + 0.24, 0.126, 0.09, -0.006], [H + 0.005, 0.068, 0.062], [H + 0.02, 0.061, 0.057]].map(r => [r[0], r[1] * d, r[2] * d, r[3] || 0, r[4] || 1, r[5] || 1]),
+      [R + 0.04, 0.183, 0.133, 0.012, 1.06, 1], [R + 0.11, 0.193, 0.133, 0.01, 1.05, 1.03], [R + 0.17, 0.197, 0.126, 0, 1, 1.05], [R + 0.21, 0.19, 0.114, -0.005], [R + 0.232, 0.152, 0.099, -0.006], [R + 0.244, 0.112, 0.085, -0.006], [H + 0.005, 0.068, 0.062], [H + 0.02, 0.061, 0.057]].map(r => [r[0], r[1] * d, r[2] * d, r[3] || 0, r[4] || 1, r[5] || 1]),
       [[B - 0.13, { saum: 0.75, becken: 0.25 }], [B - 0.02, { saum: 0.35, becken: 0.65 }], [B + 0.03, { becken: 1 }], [W, { becken: 0.5, wirbel: 0.5 }], [W + 0.08, { wirbel: 1 }], [R, { wirbel: 0.5, brust: 0.5 }], [R + 0.08, { brust: 1 }], [R + 0.22, { brust: 1 }], [H + 0.02, { brust: 0.45, hals: 0.55 }]], 0, 0, 'trikot', 44, 0.9, [[B - 0.13, 0], [W, 0.02], [R - 0.04, 0.05], [R + 0.04, 0.09], [R + 0.11, 0.11], [R + 0.17, 0.12], [R + 0.21, 0.1], [R + 0.24, 0.05], [H + 0.02, 0.03]]);
     // Hals
     schlauch([[H - 0.03, 0.068, 0.062], [H + 0.03, 0.055, 0.054, 0, 1, 1.06], [H + 0.08, 0.049, 0.05, 0.004], [H + 0.11, 0.045, 0.047, 0.008]], [[H - 0.03, { brust: 0.6, hals: 0.4 }], [H + 0.03, { hals: 1 }], [H + 0.07, { hals: 0.6, kopf: 0.4 }], [H + 0.11, { kopf: 1 }]], 0, 0, 'haut', 14, 1, [[H - 0.03, 0.12], [H + 0.03, 0.08], [H + 0.11, 0]]);
@@ -2212,7 +2216,7 @@ class Figur {
       }
       // Ärmel (Torhüter: lang und gepolstert bis zum Handgelenk)
       const aerm = gk ? [[HA + 0.03, 0.044, 0.042], [HA + 0.1, 0.05, 0.048], [E - 0.07, 0.057, 0.055], [E, 0.064, 0.062, 0, 1, 1.1], [E + 0.08, 0.066, 0.064], [S - 0.1, 0.072, 0.07], [S - 0.02, 0.075, 0.072], [S + 0.03, 0.054, 0.054], [S + 0.06, 0.02, 0.02]]
-        : [[S - 0.2, 0.067, 0.065], [S - 0.13, 0.07, 0.068], [S - 0.05, 0.074, 0.071], [S + 0.01, 0.069, 0.066], [S + 0.035, 0.055, 0.053], [S + 0.052, 0.032, 0.031], [S + 0.06, 0.0, 0.0]];   // oben zur Kuppe geschlossen (kein offenes Ende auf der Schulter)
+        : [[S - 0.2, 0.067, 0.065], [S - 0.13, 0.07, 0.068], [S - 0.05, 0.071, 0.068], [S - 0.005, 0.062, 0.06], [S + 0.018, 0.047, 0.046], [S + 0.032, 0.025, 0.025], [S + 0.038, 0.0, 0.0]];   // oben zur Kuppe geschlossen (kein offenes Ende auf der Schulter)
       schlauch(aerm, [[HA + 0.02, { [el]: 0.7, [ha]: 0.3 }], [E - 0.04, { [el]: 1 }], [E, { [el]: 0.5, [sc]: 0.5 }], [E + 0.05, { [sc]: 1 }], [S - 0.05, { [sc]: 1 }], [S + 0.01, { [sc]: 0.8, brust: 0.2 }], [S + 0.04, { [sc]: 0.55, brust: 0.45 }], [S + 0.06, { [sc]: 0.4, brust: 0.6 }]], sh, schZ, 'aermel', 32, 1, gk ? null : [[S - 0.2, 0.12], [S - 0.13, 0.13], [S - 0.05, 0.14], [S + 0.01, 0.12], [S + 0.045, 0.08], [S + 0.065, 0.03]]);
       if (!gk) schlauch([[HA - 0.005, 0.026, 0.022], [HA + 0.03, 0.028, 0.024], [HA + 0.09, 0.037, 0.033], [E - 0.08, 0.044, 0.041], [E - 0.025, 0.044, 0.042], [E, 0.042, 0.041], [E + 0.03, 0.045, 0.043], [E + 0.09, 0.052, 0.049], [S - 0.16, 0.054, 0.051]],
         [[HA - 0.005, { [el]: 0.5, [ha]: 0.5 }], [HA + 0.04, { [el]: 0.85, [ha]: 0.15 }], [HA + 0.08, { [el]: 1 }], [E - 0.04, { [el]: 1 }], [E, { [el]: 0.5, [sc]: 0.5 }], [E + 0.04, { [sc]: 1 }]], sh, schZ, 'armhaut', 16, 1, [[HA - 0.005, 0], [HA + 0.03, 0.02], [HA + 0.09, 0.07], [E - 0.08, 0.11], [E - 0.025, 0.07], [E, 0.03], [E + 0.03, 0.06], [E + 0.09, 0.13], [S - 0.16, 0.13]]);
@@ -2256,7 +2260,7 @@ class Figur {
       const band = geoMerken('brilleBand', () => teilGeo(new THREE.TorusGeometry(0.1, 0.0045, 5, 40), 0, 0.016, -0.004, Math.PI / 2, 0, 0, 0.845, 1, 1.03));
       [[glas, m.brilleGlas], [rahmen, m.brilleRahmen], [band, m.brilleRahmen]].forEach(([g, mat]) => { const me = new THREE.Mesh(g, mat); me.renderOrder = 2; this.brille.add(me); });
       m.schweiss = std('#f2f2f2', 0.9);
-      M(geoMerken('schweiss', () => new THREE.CylinderGeometry(0.031, 0.029, 0.045, 12)), m.schweiss, J['hand' + (this.s < 0 ? 'R' : 'L')], 0, 0.014, 0);              // Schweißband an der unteren Hand
+      M(geoMerken('schweiss', () => new THREE.LatheGeometry([[0.0272, -0.0225], [0.0298, -0.02], [0.0306, -0.012], [0.0306, 0.012], [0.0292, 0.02], [0.0264, 0.0225]].map(([x, y]) => new THREE.Vector2(x, y)), 24)), m.schweiss, J['hand' + (this.s < 0 ? 'R' : 'L')], 0, 0.014, 0);              // Schweißband an der unteren Hand
     } else {
       m.helm = std('#ffffff', 0.28, { side: THREE.DoubleSide }); m.gitter = std('#22252b', 0.32, { metalness: 0.85 });
       const gi = geoMerken('gitter', maskenGitter);
@@ -2465,9 +2469,10 @@ class Figur {
   /** Schläger aus Kellen-Kontaktpunkt + Schaft-Anker; die Hände umgreifen den Schaft (Arm-IK, Faust folgt der Schaftrichtung). */
   platziereSchlaeger(P, ik) {
     const w = this.wurzel, J = this.j;
-    // Kelle im Dribbeln/Bereitschaft höchstens 14 m/s relativ zum Körper (kein Sprung, wenn ein schneller Ball angenommen wird); Ausholen und Schuss bleiben frei
-    if (this._dt > 0 && this._dt < 0.1 && (P.anim === 'dribbel' || P.anim === 'bereit') && this.kelleAlt) {
-      const dx = P.kelle[0] - this.kelleAlt[0], dy = P.kelle[1] - this.kelleAlt[1], dz = P.kelle[2] - this.kelleAlt[2], d = Math.hypot(dx, dy, dz), mx = 14 * this._dt;
+    // Kelle relativ zum Körper begrenzt: Dribbeln/Bereitschaft 14 m/s (kein Sprung, wenn ein schneller Ball angenommen wird), sonst 20 m/s
+    // (kein Umschnappen, wenn eine Haltung abbricht, z. B. beim Freischlagpfiff); Schlag- und Trickbewegungen bleiben frei
+    if (this._dt > 0 && this._dt < 0.1 && !KELLE_FREI.has(P.anim) && this.kelleAlt) {
+      const dx = P.kelle[0] - this.kelleAlt[0], dy = P.kelle[1] - this.kelleAlt[1], dz = P.kelle[2] - this.kelleAlt[2], d = Math.hypot(dx, dy, dz), mx = (P.anim === 'dribbel' || P.anim === 'bereit' ? 14 : 20) * this._dt;
       if (d > mx) { const k = mx / d; P.kelle = [this.kelleAlt[0] + dx * k, this.kelleAlt[1] + dy * k, this.kelleAlt[2] + dz * k]; }
     }
     this.kelleAlt = P.kelle.slice();
@@ -2735,6 +2740,7 @@ function kelleAmBall(P, e, pushX, pushZ) {
   P.kRicht = [bx, 0, bz];
 }
 const _annP = {};
+const KELLE_FREI = new Set(['ausholen', 'schuss', 'taeuschung', 'nachlauf', 'zieher', 'drehung', 'zorro', 'finte']);
 const POSEN_SCHUETZE = {
   bereit(e, t) {
     const P = basisPose(); P.hoehe = 0.9 + Math.sin(t * 2) * 0.004; P.pitch = 0.12; P.beuge = 0.34; P.twist = e.s * 0.15;
@@ -5127,7 +5133,7 @@ const Match = {
       if (S.zustand === 'nach' && S.tZustand > 0.45) S.setzeZustand('lauf');
       if (hatte && !S.kontrolle && this.besitzer === e) this.besitzer = null;
     }
-    this.trennen();
+    this.trennen(dt);
     for (const g of this.gks) {
       const B = g.T.dreh ? this.proxy : ball; if (g.T.dreh) this.proxy.laden();
       const ang = this.besitzer && this.besitzer.team !== g.team ? this.besitzer.s : this.dummy;
@@ -5603,15 +5609,17 @@ const Match = {
     this.letzteMannschaft = wer; HUD.meldung(t('s5_einschlag', { t: this.teams[wer].kuerzel }), 'gut'); Ton.pfiff(false); this.besitzStat = null; this.statPass = null;
   },
   /** Spieler auseinanderhalten, aus Torhüterräumen und Toren heraushalten (in Weltkoordinaten). */
-  trennen() {
+  trennen(dt = 1 / 120) {
     const E = this.ents;
+    // Gegner weichen beim Freischlag zügig (höchstens 6 m/s) auf 3 m zurück statt in einem Bild dorthin zu springen
+    const weichen = (w, tx, tz) => { const dx = tx - w.x, dz = tz - w.z, d = Math.hypot(dx, dz), m = 6 * dt; if (d > m) { w.x += dx / d * m; w.z += dz / d * m; } else { w.x = tx; w.z = tz; } };
     for (const e of E) this.welt(e, e.w);
     for (let i = 0; i < E.length; i++) for (let j = i + 1; j < E.length; j++) {
       const a = E[i].w, b = E[j].w, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
       if (d < 0.6 && d > 1e-4) { const k = (0.6 - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; this.kontakt(E[i], E[j], dx / d, dz / d); }
       else if (d < 0.9 && E[i].team !== E[j].team) this.schulter(E[i], E[j], dx / d, dz / d, d);
     }
-    if (this.phase === 'freischlag' && this.fs) for (const e of E) { if (e.team === this.fs.team) continue; const dx = e.w.x - this.fs.ort.x, dz = e.w.z - this.fs.ort.z, d = Math.hypot(dx, dz); if (d < 3) { const l = d || 1; e.w.x = this.fs.ort.x + (dx || 1) / l * 3; e.w.z = this.fs.ort.z + dz / l * 3; } }
+    if (this.phase === 'freischlag' && this.fs) for (const e of E) { if (e.team === this.fs.team) continue; const dx = e.w.x - this.fs.ort.x, dz = e.w.z - this.fs.ort.z, d = Math.hypot(dx, dz); if (d < 3) { const l = d || 1; weichen(e.w, this.fs.ort.x + (dx || 1) / l * 3, this.fs.ort.z + dz / l * 3); } }
     for (const e of E) {
       const w = e.w;
       for (const s of [1, -1]) {
@@ -5625,9 +5633,10 @@ const Match = {
       for (const g of this.gks) { const gx = g.T.dreh ? -g.T.pos.x : g.T.pos.x, gz = g.T.dreh ? -g.T.pos.z : g.T.pos.z, dx = w.x - gx, dz = w.z - gz, d = Math.hypot(dx, dz); if (d < 0.7 && d > 1e-4) { w.x = gx + dx / d * 0.7; w.z = gz + dz / d * 0.7; } }
       w.x = klemme(w.x, -19.2, 19.2); w.z = klemme(w.z, -9.4, 9.4);
       // Freischlag: 3 m Abstand gilt zuletzt (nach Torraum- und Torhüterkorrektur)
-      if (this.phase === 'freischlag' && this.fs && e.team !== this.fs.team) { const dx = w.x - this.fs.ort.x, dz = w.z - this.fs.ort.z, d = Math.hypot(dx, dz); if (d < 3) { const l = d || 1; w.x = klemme(this.fs.ort.x + (dx || 1) / l * 3, -19.2, 19.2); w.z = klemme(this.fs.ort.z + dz / l * 3, -9.4, 9.4);
+      if (this.phase === 'freischlag' && this.fs && e.team !== this.fs.team) { const dx = w.x - this.fs.ort.x, dz = w.z - this.fs.ort.z, d = Math.hypot(dx, dz); if (d < 3) { const l = d || 1; let tx = klemme(this.fs.ort.x + (dx || 1) / l * 3, -19.2, 19.2), tz = klemme(this.fs.ort.z + dz / l * 3, -9.4, 9.4);
         // an der Bande begrenzt: entlang der Bande so weit weg, dass die 3 m stimmen
-        const ez = w.z - this.fs.ort.z, ex = w.x - this.fs.ort.x; if (Math.hypot(ex, ez) < 3) w.x = klemme(this.fs.ort.x + (ex >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, 9 - ez * ez)) * 1.001, -19.2, 19.2); } }
+        const ez = tz - this.fs.ort.z, ex = tx - this.fs.ort.x; if (Math.hypot(ex, ez) < 3) tx = klemme(this.fs.ort.x + (ex >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, 9 - ez * ez)) * 1.001, -19.2, 19.2);
+        weichen(w, tx, tz); } }
       const P = e.s.pos; if (e.dreh) P.set(-w.x, 0, -w.z); else P.set(w.x, 0, w.z);
     }
   },
