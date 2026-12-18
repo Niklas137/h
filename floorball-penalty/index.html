@@ -2747,6 +2747,9 @@ class RealFigur {
     const lang = (a, b) => this.b[a].getWorldPosition(_rv[0]).distanceTo(this.b[b].getWorldPosition(_rv[1]));
     for (const n in this.akt) this.akt[n].setEffectiveWeight(0); this.mixer.update(0); this.obj.updateMatrixWorld(true);
     this.arm = { L: [lang('LeftArm', 'LeftForeArm'), lang('LeftForeArm', 'LeftHand')], R: [lang('RightArm', 'RightForeArm'), lang('RightForeArm', 'RightHand')] };
+    this.bein = { Left: [lang('LeftUpLeg', 'LeftLeg'), lang('LeftLeg', 'LeftFoot')], Right: [lang('RightUpLeg', 'RightLeg'), lang('RightLeg', 'RightFoot')] };
+    // Ruhelage aller Knochen: wird vor jeder Auswertung wiederhergestellt (Clips ohne Spur für einen Knochen sollen keine IK-Korrekturen des Vorbilds erben)
+    this.ruhe = Object.values(this.b).map(k => [k, k.position.clone(), k.quaternion.clone()]);
     this.kopfRuhe = this.obj.getWorldQuaternion(new Q4()).invert().multiply(this.b.Head.getWorldQuaternion(new Q4()));
     this.mats = {}; for (const m of this.netze) this.mats[m.material.name] = m.material;
     this.ph = 0; this.v = 0; this.tStehen = 0; this.fig = null;
@@ -2761,7 +2764,18 @@ class RealFigur {
   /** Zwei-Knochen-IK am Modellarm: Hand zum Ziel, Ellbogen Richtung pole; Finger wie bei der bisherigen Figur. */
   armIK(n, ziel, pole) {
     const fig = this.fig, J = fig.j, l = n === 'L' ? 'Left' : 'Right', o = this.b[l + 'Arm'], u = this.b[l + 'ForeArm'], h = this.b[l + 'Hand'];
-    const sk = this.obj.scale.x, l1 = this.arm[n][0] * sk, l2 = this.arm[n][1] * sk, Z = _rv[4].copy(ziel), P = _rv[5].copy(pole);
+    const sk = this.obj.scale.x;
+    this.ik2(o, u, h, ziel, pole, this.arm[n][0] * sk, this.arm[n][1] * sk);
+    const zeig = new V3(0, -1, 0).applyQuaternion(J['hand' + n].getWorldQuaternion(new Q4()));
+    const fb = this.b[l + 'FingerBase'] || this.b[l + 'HandFinger1'];
+    if (fb) dreheWelt(h, new V3().subVectors(fb.getWorldPosition(new V3()), h.getWorldPosition(new V3())), zeig);
+    // Faust: Finger und Daumen um den Schaft schließen
+    const fi = this.b[l + 'HandFinger1'], da = this.b[n + 'Thumb'], k = Config.animation.realFaust ?? 1.25;
+    if (fi) fi.rotateX(k); if (da) da.rotateX(k * 0.5);
+  }
+  /** Analytische Zwei-Knochen-IK am Modell (o–u–h), Mittelgelenk Richtung pole; Verdrehung aus der Aufnahme bleibt erhalten. */
+  ik2(o, u, h, ziel, pole, l1, l2) {
+    const Z = _rv[4].copy(ziel), P = _rv[5].copy(pole);
     const A = o.getWorldPosition(new V3()), D = new V3().subVectors(Z, A); let d = D.length(); if (d < 1e-5) return;
     D.divideScalar(d); d = klemme(d, Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3);
     const Pp = P.sub(A); Pp.addScaledVector(D, -Pp.dot(D)); if (Pp.lengthSq() < 1e-8) Pp.set(0, -1, 0).addScaledVector(D, -D.y); Pp.normalize();
@@ -2769,12 +2783,6 @@ class RealFigur {
     dreheWelt(o, new V3().subVectors(u.getWorldPosition(new V3()), A), new V3().subVectors(K, A));
     const E = new V3().copy(A).addScaledVector(D, d), Kn = u.getWorldPosition(new V3());
     dreheWelt(u, new V3().subVectors(h.getWorldPosition(new V3()), Kn), new V3().subVectors(E, Kn));
-    const zeig = new V3(0, -1, 0).applyQuaternion(J['hand' + n].getWorldQuaternion(new Q4()));
-    const fb = this.b[l + 'FingerBase'] || this.b[l + 'HandFinger1'];
-    if (fb) dreheWelt(h, new V3().subVectors(fb.getWorldPosition(new V3()), h.getWorldPosition(new V3())), zeig);
-    // Faust: Finger und Daumen um den Schaft schließen
-    const fi = this.b[l + 'HandFinger1'], da = this.b[n + 'Thumb'], k = Config.animation.realFaust ?? 1.25;
-    if (fi) fi.rotateX(k); if (da) da.rotateX(k * 0.5);
   }
   /** Ellbogen-Pol am Modell: seitlich nach außen, etwas nach unten und (für die untere Hand stärker) nach vorn, damit der Unterarm vor dem Rumpf liegt. */
   pol(n, out, vor) {
@@ -2806,12 +2814,25 @@ class RealFigur {
     this.ph = (this.ph + dt * v / L) % 1;
     for (const g of G) this.akt[g.n].time = ((this.ph + g.off) % 1) * g.d;
     this.tStehen += dt; steh.time = this.tStehen % steh.getClip().duration;
+    for (const [k, p, q] of this.ruhe) { k.position.copy(p); k.quaternion.copy(q); }
     this.mixer.update(0);
     this.obj.scale.setScalar(fig.groesse || 1);
     this.obj.updateMatrixWorld(true);
     // Teamfarben
     if (fig.teamFarben) { this.mats.Trikot && this.mats.Trikot.color.set(fig.teamFarben.trikot); this.mats.Hose && this.mats.Hose.color.set(fig.teamFarben.hose); }
-    const J = fig.j, B = this.b;
+    const J = fig.j, B = this.b, wStand = ia < 0 ? 1 - klemme(v / G[0].v, 0, 1) : 0, wq = fig.wurzel.getWorldQuaternion(new Q4());
+    // Bereitschaftshaltung: Becken tiefer, Knie gebeugt (Bein-IK hält die Füße der Aufnahme am Boden); im Lauf nur leicht
+    if (fig.schlaeger) {
+      const tief = (Config.animation.realHocke ?? 0.13) * wStand + 0.03 * (1 - wStand), sk = this.obj.scale.x;
+      const fuss = ['Left', 'Right'].map(l => ({ l, p: B[l + 'Foot'].getWorldPosition(new V3()), q: B[l + 'Foot'].getWorldQuaternion(new Q4()) }));
+      const hp = B.Hips.getWorldPosition(new V3()); hp.y -= tief; hp.addScaledVector(new V3(0, 0, 1).applyQuaternion(wq), -0.04 * wStand);   // Gesäß etwas zurück
+      B.Hips.parent.worldToLocal(hp); B.Hips.position.copy(hp); B.Hips.updateMatrixWorld(true);
+      for (const f of fuss) {
+        const knie = B[f.l + 'Leg'].getWorldPosition(new V3()).add(new V3(f.l === 'Left' ? 0.06 : -0.06, 0, 0.5).applyQuaternion(wq));
+        this.ik2(B[f.l + 'UpLeg'], B[f.l + 'Leg'], B[f.l + 'Foot'], f.p, knie, this.bein[f.l][0] * sk, this.bein[f.l][1] * sk);
+        setzeWeltQuat(B[f.l + 'Foot'], f.q);
+      }
+    }
     // Rumpf: Vorlage und Seitneigung der bisherigen Figur übernehmen (Becken→Hals), auf drei Wirbel verteilt
     const pr = _rv[0].subVectors(J.hals.getWorldPosition(_rv[0]), J.becken.getWorldPosition(_rv[1]));
     const mr = _rv[2].subVectors(B.Neck.getWorldPosition(_rv[2]), B.LowerBack.getWorldPosition(_rv[3]));
@@ -2820,7 +2841,7 @@ class RealFigur {
     // Mit Schläger zusätzlich vorgebeugt (tiefer Schwerpunkt, Hände am Schläger), im Sprint etwas mehr
     if (fig.schlaeger) {
       const vq = fig.wurzel.getWorldQuaternion(_rq[0]), achse = _rv[0].set(1, 0, 0).applyQuaternion(vq);
-      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v) / 3);
+      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v + (Config.animation.realVorlage ?? 0.22) * wStand) / 3);
       for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
     }
     // Kopf: Blick wie die bisherige Figur (zum Ball)
@@ -2833,8 +2854,12 @@ class RealFigur {
       const vorn = _rv[5].set(0, 0, 1).applyQuaternion(fig.wurzel.getWorldQuaternion(_rq[2])), mitte = B.Spine.getWorldPosition(_rv[6]);
       const griff = (n, out) => { out.subVectors(J['hand' + n].getWorldPosition(out), J.becken.getWorldPosition(_rv[7])).add(B.Hips.getWorldPosition(_rv[7]));
         const f = _rv[7].subVectors(out, mitte).dot(vorn); if (f < 0.2) out.addScaledVector(vorn, 0.2 - f); return out; };
-      const untenZiel = griff(untenH, new V3());
-      this.armIK(obenH, griff(obenH, _rv[0]), this.pol(obenH, _rv[1], 0.25));
+      const untenZiel = griff(untenH, new V3()), obenZiel = griff(obenH, new V3());
+      if (wStand > 0) {   // Bereitschaft: obere Hand vor der Hüfte (seitlich zur Seite der oberen Hand), so liegt der Schaft schräg vor dem Körper
+        const hz = B.Hips.getWorldPosition(new V3()).add(_rv[7].set(obenH === 'L' ? 0.1 : -0.1, -0.02, 0.2).applyQuaternion(wq));
+        obenZiel.lerp(hz, wStand);
+      }
+      this.armIK(obenH, obenZiel, this.pol(obenH, _rv[1], 0.25));
       const hO = B[(obenH === 'L' ? 'Left' : 'Right') + 'Hand'].getWorldPosition(_rv[0]), dir = _rv[1].subVectors(hO, ferse).normalize();
       _rq[0].setFromUnitVectors(ACHSE_Y, dir); setzeWeltQuat(fig.schaftObj, _rq[0]);
       // untere Hand: gewünschte Stelle am Schaft; liegt sie außer Reichweite, rückt sie zur schulternächsten Stelle des Schafts

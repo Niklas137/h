@@ -678,6 +678,10 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       rs = await q.evaluate((geladen) => {
         const F = window.__fps, S = F.Spiel, fig = S.schuetze.fig, R = fig.real, o = { geladen };
         if (!R) return o;
+        // Bereitschaftshaltung im Stand: Becken tiefer, Füße am Boden (über 3 s, kein Aufschaukeln), Hände am Schläger
+        let fussMax = 0, hueftMax = 0;
+        for (let i = 0; i < 360; i++) { S.schritt(1 / 120); if (i > 60) { fussMax = Math.max(fussMax, R.b.LeftFoot.getWorldPosition(new F.V3()).y, R.b.RightFoot.getWorldPosition(new F.V3()).y); hueftMax = Math.max(hueftMax, R.b.Hips.getWorldPosition(new F.V3()).y); } }
+        o.stand = { fussMax: +fussMax.toFixed(3), hueftMax: +hueftMax.toFixed(3) };
         const E = F.Eingabe, alt = E.lenkung; E.lenkung = () => ({ x: 1, y: 0, quelle: 'tasten' });
         for (let i = 0; i < 240; i++) S.schritt(1 / 120);
         const w = Object.fromEntries(Object.entries(R.akt).map(([k, a]) => [k, a.getEffectiveWeight()]));
@@ -693,8 +697,8 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
     }
     await ctx.close();
     pruef('Offline-Fassung läuft ohne Netz (Regeltests, Three.js r160)', da && r && r.ok && r.rev === '160' && netz.length === 0, JSON.stringify({ da, r, netz }));
-    pruef('Realistischer Spieler (freies Training): Modell geladen, Mocap-Gang nach Tempo, Hände am Schläger vor dem Körper, Moduswechsel räumt auf',
-      rs && rs.geladen && rs.v > 3 && Math.abs(rs.summe - 1) < 0.01 && rs.lauf && rs.handSchaft.every(d => d < 0.09) && rs.haendeVorn.every(f => f > 0.05) && rs.alteFigurVerdeckt && !rs.nachWechsel.real && rs.nachWechsel.modellWeg, JSON.stringify(rs));
+    pruef('Realistischer Spieler (freies Training): Modell geladen, Bereitschaftshaltung im Stand, Mocap-Gang nach Tempo, Hände am Schläger vor dem Körper, Moduswechsel räumt auf',
+      rs && rs.geladen && rs.stand && rs.stand.fussMax < 0.2 && rs.stand.hueftMax < 0.93 && rs.v > 3 && Math.abs(rs.summe - 1) < 0.01 && rs.lauf && rs.handSchaft.every(d => d < 0.09) && rs.haendeVorn.every(f => f > 0.05) && rs.alteFigurVerdeckt && !rs.nachWechsel.real && rs.nachWechsel.modellWeg, JSON.stringify(rs));
   });
 
   // 5t) Regelwerk IFF 2026: Verlängerung (Golden Goal, 2/1 Punkte), Freischlag-Ort, Penalty ohne Bankstrafe, verzögerte Strafe, Penaltypunkt 5 m, Zorro-Verbot, Torhüterraum
