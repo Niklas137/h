@@ -2517,7 +2517,7 @@ class Figur {
     // Kelle relativ zum Körper begrenzt: Dribbeln/Bereitschaft 14 m/s (kein Sprung, wenn ein schneller Ball angenommen wird), sonst 20 m/s
     // (kein Umschnappen, wenn eine Haltung abbricht, z. B. beim Freischlagpfiff); Schlag- und Trickbewegungen bleiben frei
     if (this._dt > 0 && this._dt < 0.1 && !KELLE_FREI.has(P.anim) && this.kelleAlt) {
-      const dx = P.kelle[0] - this.kelleAlt[0], dy = P.kelle[1] - this.kelleAlt[1], dz = P.kelle[2] - this.kelleAlt[2], d = Math.hypot(dx, dy, dz), mx = (P.anim === 'dribbel' || P.anim === 'bereit' ? 14 : 20) * this._dt;
+      const dx = P.kelle[0] - this.kelleAlt[0], dy = P.kelle[1] - this.kelleAlt[1], dz = P.kelle[2] - this.kelleAlt[2], d = Math.hypot(dx, dy, dz), mx = (P.anim === 'dribbel' || P.anim === 'bereit' ? 14 : P.anim === 'ausholen' ? 35 : 20) * this._dt;   // Ausholen: Rückschwung schnell, aber ohne Umschnappen beim Abbruch
       if (d > mx) { const k = mx / d; P.kelle = [this.kelleAlt[0] + dx * k, this.kelleAlt[1] + dy * k, this.kelleAlt[2] + dz * k]; }
     }
     this.kelleAlt = P.kelle.slice();
@@ -2785,7 +2785,7 @@ function kelleAmBall(P, e, pushX, pushZ) {
   P.kRicht = [bx, 0, bz];
 }
 const _annP = {};
-const KELLE_FREI = new Set(['ausholen', 'schuss', 'taeuschung', 'nachlauf', 'zieher', 'drehung', 'zorro', 'finte']);
+const KELLE_FREI = new Set(['schuss', 'taeuschung', 'nachlauf', 'zieher', 'drehung', 'zorro', 'finte']);
 const POSEN_SCHUETZE = {
   bereit(e, t) {
     const P = basisPose(); P.hoehe = 0.9 + Math.sin(t * 2) * 0.004; P.pitch = 0.12; P.beuge = 0.34; P.twist = e.s * 0.15;
