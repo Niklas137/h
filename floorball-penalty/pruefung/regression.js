@@ -703,14 +703,14 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       await q.waitForFunction(() => { const M = window.__fps.Match; return M.ents.filter(e => e.s.fig.objekt.visible).every(e => e.s.fig.real); }, null, { timeout: 60000 }).catch(() => {});
       rs.match = await q.evaluate(() => { const F = window.__fps, M = F.Match, S = F.Spiel; F.Bild.ohneRender = true; for (let i = 0; i < 240; i++) S.schritt(1 / 120); F.Bild.ohneRender = false;
         const sicht = M.ents.filter(e => e.s.fig.objekt.visible), R = sicht.map(e => e.s.fig.real).filter(Boolean);
-        const farben = new Set(R.map(r => r.mats.Trikot.color.getHexString())), objekte = new Set(R.map(r => r.obj));
-        return { feld: sicht.length, real: R.length, eigeneModelle: objekte.size, trikotFarben: farben.size, torhueterReal: M.gks.filter(g => g.fig.real).length }; });
+        const farben = new Set(R.map(r => r.fig.teamFarben.trikot)), objekte = new Set(R.map(r => r.obj)), karten = R.map(r => r.mats.Trikot.map).filter(Boolean);
+        return { feld: sicht.length, real: R.length, eigeneModelle: objekte.size, trikotFarben: farben.size, torhueterReal: M.gks.filter(g => g.fig.real).length, nummernTrikots: karten.length, eigeneTrikots: new Set(karten).size }; });
       await q.evaluate(() => { const F = window.__fps; F.Spiel.abbrechen && F.Spiel.abbrechen(); });
     }
     await ctx.close();
     pruef('Offline-Fassung läuft ohne Netz (Regeltests, Three.js r160)', da && r && r.ok && r.rev === '160' && netz.length === 0, JSON.stringify({ da, r, netz }));
-    pruef('Realistischer Spieler (freies Training): Modell geladen, Bereitschaftshaltung im Stand, Mocap-Gang nach Tempo, Hände am Schläger vor dem Körper, abschaltbar; im Spiel 5 gegen 5 alle Feldspieler mit eigenem Modell, Torhüter in Ausrüstung',
-      rs && rs.geladen && rs.stand && rs.stand.fussMax < 0.2 && rs.stand.hueftMax < 0.93 && rs.v > 3 && Math.abs(rs.summe - 1) < 0.01 && rs.lauf && rs.handSchaft.every(d => d < 0.09) && rs.haendeVorn.every(f => f > 0.05) && rs.alteFigurVerdeckt && !rs.aus.real && rs.aus.modellWeg && rs.match && rs.match.feld === 10 && rs.match.real === 10 && rs.match.eigeneModelle === 10 && rs.match.trikotFarben === 2 && rs.match.torhueterReal === 0, JSON.stringify(rs));
+    pruef('Realistischer Spieler (freies Training): Modell geladen, Bereitschaftshaltung im Stand, Mocap-Gang nach Tempo, Hände am Schläger vor dem Körper, abschaltbar; im Spiel 5 gegen 5 alle Feldspieler mit eigenem Modell und Trikot mit Name und Nummer, Torhüter in Ausrüstung',
+      rs && rs.geladen && rs.stand && rs.stand.fussMax < 0.2 && rs.stand.hueftMax < 0.93 && rs.v > 3 && Math.abs(rs.summe - 1) < 0.01 && rs.lauf && rs.handSchaft.every(d => d < 0.09) && rs.haendeVorn.every(f => f > 0.05) && rs.alteFigurVerdeckt && !rs.aus.real && rs.aus.modellWeg && rs.match && rs.match.feld === 10 && rs.match.real === 10 && rs.match.eigeneModelle === 10 && rs.match.trikotFarben === 2 && rs.match.torhueterReal === 0 && rs.match.nummernTrikots === 10 && rs.match.eigeneTrikots === 10, JSON.stringify(rs));
   });
 
   // 5t) Regelwerk IFF 2026: Verlängerung (Golden Goal, 2/1 Punkte), Freischlag-Ort, Penalty ohne Bankstrafe, verzögerte Strafe, Penaltypunkt 5 m, Zorro-Verbot, Torhüterraum
