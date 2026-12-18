@@ -660,16 +660,41 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
   await abschnitt('5s) Offline-Fassung', async () => {
     const fs = require('fs'), pfad = require('path'), ordner = pfad.resolve(__dirname, '..');
     const idx = fs.readFileSync(pfad.join(ordner, 'index.html'), 'utf8'), off = fs.existsSync(pfad.join(ordner, 'offline.html')) ? fs.readFileSync(pfad.join(ordner, 'offline.html'), 'utf8') : '';
-    const ohneKopf = off.replace(/^<!doctype html>\n<!-- Offline-Fassung:[\s\S]*?-->\n/, '<!doctype html>').replace(/data:text\/javascript;base64,[A-Za-z0-9+/=]+/, 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
-    pruef('Offline-Fassung ist aktuell (gleich index.html bis auf eingebettetes Three.js)', off.length > 0 && ohneKopf === idx, `offline ${off.length} Zeichen, gleich: ${ohneKopf === idx}`);
+    // eingebettet sind: Three.js, GLTF-Lader, BufferGeometryUtils (in dieser Reihenfolge der Import-Map) und das Spielermodell
+    const cdn = ['build/three.module.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map(x => 'https://cdn.jsdelivr.net/npm/three@0.160.0/' + x);
+    let nr = 0; const ohneKopf = off.replace(/^<!doctype html>\n<!-- Offline-Fassung:[\s\S]*?-->\n/, '<!doctype html>').replace(/data:text\/javascript;base64,[A-Za-z0-9+/=]+/g, () => cdn[nr++] || '?').replace(/<script id="spieler-glb" type="application\/octet-stream">[A-Za-z0-9+/=]+<\/script>\n/, '');
+    pruef('Offline-Fassung ist aktuell (gleich index.html bis auf eingebettetes Three.js, GLTF-Lader und Spielermodell)', off.length > 0 && ohneKopf === idx, `offline ${off.length} Zeichen, gleich: ${ohneKopf === idx}`);
     const ctx = await p.context().browser().newContext({ viewport: { width: 1024, height: 640 } }); const netz = [];
     await ctx.route(/^https?:\/\//, (r) => { netz.push(r.request().url().slice(0, 50)); r.abort(); });
     const q = await ctx.newPage(); await q.addInitScript(() => { localStorage.setItem('fps_config_v1', JSON.stringify({ grafik: { qualitaet: 'niedrig', zuschauer: 0 } })); localStorage.setItem('fps_einst_v1', JSON.stringify({ tutorial: true })); });
     await q.goto('file://' + pfad.join(ordner, 'offline.html'), { waitUntil: 'domcontentloaded', timeout: 180000 });
     const da = await q.waitForFunction(() => window.__fps, null, { timeout: 120000 }).then(() => true, () => false);
     const r = da ? await q.evaluate(() => { const t = window.__fps.Regeltests.ausfuehren(); return { ok: t.every(x => x.ok), n: t.length, rev: window.__fps.THREE.REVISION }; }) : null;
+    // Realistischer Spieler im freien Training: Modell eingebettet, Gangarten nach Tempo, Hände am Schläger, nach Moduswechsel wieder die bisherige Figur
+    let rs = null;
+    if (da) {
+      await q.evaluate(() => window.__fps.Spiel.starteFrei(false, false));
+      const geladen = await q.waitForFunction(() => !!window.__fps.Spiel.schuetze.fig.real, null, { timeout: 60000 }).then(() => true, () => false);
+      rs = await q.evaluate((geladen) => {
+        const F = window.__fps, S = F.Spiel, fig = S.schuetze.fig, R = fig.real, o = { geladen };
+        if (!R) return o;
+        const E = F.Eingabe, alt = E.lenkung; E.lenkung = () => ({ x: 1, y: 0, quelle: 'tasten' });
+        for (let i = 0; i < 240; i++) S.schritt(1 / 120);
+        const w = Object.fromEntries(Object.entries(R.akt).map(([k, a]) => [k, a.getEffectiveWeight()]));
+        o.v = +R.v.toFixed(2); o.summe = +Object.values(w).reduce((a, b) => a + b, 0).toFixed(3); o.lauf = w.laufen + w.sprint + w.traben > 0.99;
+        const vorn = new F.V3(Math.sin(S.schuetze.yaw), 0, Math.cos(S.schuetze.yaw)), mitte = R.b.Spine.getWorldPosition(new F.V3());
+        const schaft = (h) => { const p = R.b[h].getWorldPosition(new F.V3()), a = fig.ferse, d = new F.V3(0, 1, 0).applyQuaternion(fig.schaftObj.getWorldQuaternion(new F.THREE.Quaternion())), t = p.clone().sub(a).dot(d); return +p.distanceTo(a.clone().addScaledVector(d, t)).toFixed(3); };
+        o.handSchaft = [schaft('LeftHand'), schaft('RightHand')]; o.haendeVorn = ['LeftHand', 'RightHand'].map(h => +R.b[h].getWorldPosition(new F.V3()).sub(mitte).dot(vorn).toFixed(2));
+        o.alteFigurVerdeckt = R.verdeckt.length > 5 && R.verdeckt.every(e => !e[0].visible);
+        E.lenkung = alt; S.starteTraining('schuss', false); for (let i = 0; i < 5; i++) S.schritt(1 / 120);
+        o.nachWechsel = { real: !!S.schuetze.fig.real, modellWeg: !R.obj.parent || !R.fig };
+        return o;
+      }, geladen);
+    }
     await ctx.close();
     pruef('Offline-Fassung läuft ohne Netz (Regeltests, Three.js r160)', da && r && r.ok && r.rev === '160' && netz.length === 0, JSON.stringify({ da, r, netz }));
+    pruef('Realistischer Spieler (freies Training): Modell geladen, Mocap-Gang nach Tempo, Hände am Schläger vor dem Körper, Moduswechsel räumt auf',
+      rs && rs.geladen && rs.v > 3 && Math.abs(rs.summe - 1) < 0.01 && rs.lauf && rs.handSchaft.every(d => d < 0.09) && rs.haendeVorn.every(f => f > 0.05) && rs.alteFigurVerdeckt && !rs.nachWechsel.real && rs.nachWechsel.modellWeg, JSON.stringify(rs));
   });
 
   // 5t) Regelwerk IFF 2026: Verlängerung (Golden Goal, 2/1 Punkte), Freischlag-Ort, Penalty ohne Bankstrafe, verzögerte Strafe, Penaltypunkt 5 m, Zorro-Verbot, Torhüterraum

@@ -11,7 +11,9 @@
   Alles andere (Geometrie, Texturen, Ton) wird prozedural erzeugt.
 -->
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/loaders/GLTFLoader.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js",
+  "three/addons/utils/BufferGeometryUtils.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js" } }
 </script>
 <style>
 /* Schmale Großschrift: Oswald Bold (Latin-Teilmenge), Copyright 2016 The Oswald Project Authors,
@@ -2463,6 +2465,7 @@ class Figur {
     m.trikot.map = trikotTextur(F, nummer, name, team.kuerzel); m.aermel.map = aermelTextur(F, this.torwart);
     const hoseFarbe = this.torwart ? '#1c1f25' : (helligkeit(T.primaer) > 0.75 ? T.sekundaer : (T.hose || '#15171c'));
     m.hose.map = hoseTextur(hoseFarbe, this.torwart ? hoseFarbe : T.primaer, this.torwart);
+    this.teamFarben = { trikot: F.primaer, hose: hoseFarbe };
     m.haut.color.set(A.haut); m.kopf.map = gesichtTextur(A); m.armhaut.color.set(A.haut); m.beinhaut.color.set(A.haut);
     if (!this.torwart) {
       if (this.armMesh) { this.armMesh.material = A.unterzieher ? m.unterzieher : m.armhaut; if (A.unterzieher) m.unterzieher.color.set(A.unterzieher === 'team' ? (helligkeit(T.primaer) > 0.85 ? T.sekundaer : T.primaer) : A.unterzieher); }
@@ -2574,6 +2577,7 @@ class Figur {
     }
     this.objekt.updateMatrixWorld(true);
     this.aktualisiereKapseln();
+    if (this.real) this.real.anwenden(ctx);
   }
   /** Schläger aus Kellen-Kontaktpunkt + Schaft-Anker; die Hände umgreifen den Schaft (Arm-IK, Faust folgt der Schaftrichtung). */
   platziereSchlaeger(P, ik) {
@@ -2682,6 +2686,173 @@ function zweiKnochenIK(j1, j2, ziel, pole, l1, l2) {
   setzeWeltRichtung(j2, _a.subVectors(K, E), Pp);
 }
 
+/* ---------- Realistischer Spieler (Vorschau, freies Training) ----------
+ * Modell: MakeHuman-Basismodell mit Haut, Haaren, Augen, Kleidung (alles CC0), gebaut mit werkzeuge/mensch_bauen.py.
+ * Bewegung: echtes Motion Capture der CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), auf das Modell übertragen.
+ * Beine und Rumpf laufen nach den Aufnahmen (stehen, gehen, traben, laufen, sprinten, nach Tempo überblendet, Schritte phasengleich);
+ * die Arme greifen per IK den Schläger an den Stellen, die die bisherige Figur berechnet. Lädt das Modell nicht, bleibt die bisherige Figur. */
+const RealSpieler = {
+  zustand: 'leer', vorlage: null, clips: null, tempi: null, figur: null,
+  laden() {
+    if (this._p) return this._p;
+    this.zustand = 'laedt';
+    this._p = (async () => {
+      try {
+        const eing = document.getElementById('spieler-glb');
+        if (!eing && location.protocol === 'file:' && !window.__fpsModell) throw new Error('per Doppelklick geöffnet: Modell nur über einen Webserver oder in offline.html');   // Browser verbieten fetch auf file:
+        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        const lader = new GLTFLoader();
+        let gltf;
+        if (eing) { const bin = Uint8Array.from(atob(eing.textContent.trim()), c => c.charCodeAt(0)); gltf = await lader.parseAsync(bin.buffer, ''); }
+        else gltf = await lader.loadAsync(window.__fpsModell || 'modelle/spieler.glb');
+        this.vorlage = gltf.scene; this.clips = gltf.animations;
+        const sp = gltf.scene.getObjectByName('Spieler'); this.tempi = JSON.parse((sp && sp.userData && sp.userData.tempi) || '{}');
+        this.zustand = 'bereit';
+      } catch (e) { this.zustand = 'fehler'; this.fehler = String(e && e.message || e); }
+    })();
+    return this._p;
+  },
+  /** Modell an die Figur hängen, sobald es geladen ist; gilt(): ob die Figur es noch tragen soll. */
+  aktivieren(fig, gilt) {
+    if (Config.animation.realSpieler === false) return;
+    this.laden().then(() => {
+      if (this.zustand !== 'bereit' || !gilt()) return;
+      if (this.figur && this.figur !== fig && this.figur.real) this.figur.real.aus();
+      if (!this.rf) this.rf = new RealFigur();
+      this.rf.an(fig, gilt); this.figur = fig;
+    });
+  },
+};
+const _rv = Array.from({ length: 8 }, () => new V3()), _rq = [new Q4(), new Q4(), new Q4()];
+/** Gelenk in Weltkoordinaten minimal drehen, sodass die Richtung „von“ zu „nach“ wird (Verdrehung aus der Aufnahme bleibt). */
+function dreheWelt(kn, von, nach) {
+  if (von.lengthSq() < 1e-10 || nach.lengthSq() < 1e-10) return;
+  _rq[0].setFromUnitVectors(_rv[6].copy(von).normalize(), _rv[7].copy(nach).normalize());
+  kn.getWorldQuaternion(_rq[1]); setzeWeltQuat(kn, _rq[0].multiply(_rq[1]));
+}
+class RealFigur {
+  constructor() {
+    const R = RealSpieler; this.obj = R.vorlage; this.mixer = new THREE.AnimationMixer(this.obj); this.b = {}; this.netze = [];
+    this.obj.traverse(o => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; this.netze.push(o); } });
+    this.akt = {}; for (const c of R.clips) { const a = this.mixer.clipAction(c); a.play(); a.paused = true; a.setEffectiveWeight(0); this.akt[c.name] = a; }
+    // Gangarten nach Tempo; Schrittlänge eines Zyklus = Tempo × Dauer
+    this.gang = ['gehen', 'traben', 'laufen', 'sprint'].filter(n => this.akt[n] && R.tempi[n]).map(n => ({ n, v: R.tempi[n], d: this.akt[n].getClip().duration, L: R.tempi[n] * this.akt[n].getClip().duration, off: 0 }));
+    // Phasenabgleich: Zeitpunkt, an dem der linke Fuß am tiefsten steht, ist in jeder Gangart Phase 0
+    const fuss = this.b.LeftFoot;
+    for (const g of this.gang) {
+      for (const n in this.akt) this.akt[n].setEffectiveWeight(n === g.n ? 1 : 0);
+      let best = Infinity;
+      for (let i = 0; i < 40; i++) { this.akt[g.n].time = i / 40 * g.d; this.mixer.update(0); this.obj.updateMatrixWorld(true); const y = fuss.getWorldPosition(_rv[0]).y; if (y < best) { best = y; g.off = i / 40; } }
+    }
+    const lang = (a, b) => this.b[a].getWorldPosition(_rv[0]).distanceTo(this.b[b].getWorldPosition(_rv[1]));
+    for (const n in this.akt) this.akt[n].setEffectiveWeight(0); this.mixer.update(0); this.obj.updateMatrixWorld(true);
+    this.arm = { L: [lang('LeftArm', 'LeftForeArm'), lang('LeftForeArm', 'LeftHand')], R: [lang('RightArm', 'RightForeArm'), lang('RightForeArm', 'RightHand')] };
+    this.kopfRuhe = this.obj.getWorldQuaternion(new Q4()).invert().multiply(this.b.Head.getWorldQuaternion(new Q4()));
+    this.mats = {}; for (const m of this.netze) this.mats[m.material.name] = m.material;
+    this.ph = 0; this.v = 0; this.tStehen = 0; this.fig = null;
+  }
+  an(fig, gilt) {
+    if (this.fig === fig) return;
+    this.fig = fig; this.gilt = gilt; fig.real = this;
+    fig.wurzel.add(this.obj); this.obj.visible = true;
+    this.verdeckt = []; fig.objekt.traverse(o => { if ((o.isMesh || o.isSkinnedMesh) && !this.imSchlaeger(o)) this.verdeckt.push([o, o.visible]); });
+    this.obj.scale.setScalar(fig.groesse || 1);
+  }
+  /** Zwei-Knochen-IK am Modellarm: Hand zum Ziel, Ellbogen Richtung pole; Finger wie bei der bisherigen Figur. */
+  armIK(n, ziel, pole) {
+    const fig = this.fig, J = fig.j, l = n === 'L' ? 'Left' : 'Right', o = this.b[l + 'Arm'], u = this.b[l + 'ForeArm'], h = this.b[l + 'Hand'];
+    const sk = this.obj.scale.x, l1 = this.arm[n][0] * sk, l2 = this.arm[n][1] * sk, Z = _rv[4].copy(ziel), P = _rv[5].copy(pole);
+    const A = o.getWorldPosition(new V3()), D = new V3().subVectors(Z, A); let d = D.length(); if (d < 1e-5) return;
+    D.divideScalar(d); d = klemme(d, Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3);
+    const Pp = P.sub(A); Pp.addScaledVector(D, -Pp.dot(D)); if (Pp.lengthSq() < 1e-8) Pp.set(0, -1, 0).addScaledVector(D, -D.y); Pp.normalize();
+    const cA = klemme((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), K = new V3().copy(A).addScaledVector(D, l1 * cA).addScaledVector(Pp, l1 * Math.sqrt(1 - cA * cA));
+    dreheWelt(o, new V3().subVectors(u.getWorldPosition(new V3()), A), new V3().subVectors(K, A));
+    const E = new V3().copy(A).addScaledVector(D, d), Kn = u.getWorldPosition(new V3());
+    dreheWelt(u, new V3().subVectors(h.getWorldPosition(new V3()), Kn), new V3().subVectors(E, Kn));
+    const zeig = new V3(0, -1, 0).applyQuaternion(J['hand' + n].getWorldQuaternion(new Q4()));
+    const fb = this.b[l + 'FingerBase'] || this.b[l + 'HandFinger1'];
+    if (fb) dreheWelt(h, new V3().subVectors(fb.getWorldPosition(new V3()), h.getWorldPosition(new V3())), zeig);
+    // Faust: Finger und Daumen um den Schaft schließen
+    const fi = this.b[l + 'HandFinger1'], da = this.b[n + 'Thumb'], k = Config.animation.realFaust ?? 1.25;
+    if (fi) fi.rotateX(k); if (da) da.rotateX(k * 0.5);
+  }
+  /** Ellbogen-Pol am Modell: seitlich nach außen, etwas nach unten und (für die untere Hand stärker) nach vorn, damit der Unterarm vor dem Rumpf liegt. */
+  pol(n, out, vor) {
+    const l = n === 'L' ? 'Left' : 'Right', sch = this.b[l + 'Arm'].getWorldPosition(out), q = this.fig.wurzel.getWorldQuaternion(_rq[2]);
+    return sch.add(_rv[7].set(n === 'L' ? 0.45 : -0.45, -0.35, vor).applyQuaternion(q));
+  }
+  imSchlaeger(o) { for (let p = o; p; p = p.parent) { if (p === this.fig.schlaeger) return true; if (p === this.obj) return true; } return false; }
+  aus() {
+    const fig = this.fig; if (!fig) return;
+    for (const [o, v] of this.verdeckt) o.visible = v;
+    fig.wurzel.remove(this.obj); fig.real = null; this.fig = null; this.verdeckt = [];
+  }
+  anwenden(ctx) {
+    const fig = this.fig; if (!fig) return;
+    if (!this.gilt()) { this.aus(); if (RealSpieler.figur === fig) RealSpieler.figur = null; return; }
+    for (const e of this.verdeckt) e[0].visible = false;
+    const dt = Math.min(ctx.dt || 0, 0.1), vel = ctx.vel, vRoh = vel ? Math.hypot(vel.x, vel.z) : 0;
+    this.v = daempf(this.v, vRoh, 7, dt);
+    const v = this.v, G = this.gang;
+    // Gewichte: stehen ↔ gehen ↔ traben ↔ laufen ↔ sprint
+    for (const n in this.akt) this.akt[n].setEffectiveWeight(0);
+    let ia = -1, w = 0;
+    if (v >= G[G.length - 1].v) { ia = G.length - 1; w = 0; }
+    else if (v > G[0].v) { for (let i = 0; i < G.length - 1; i++) if (v <= G[i + 1].v) { ia = i; w = (v - G[i].v) / (G[i + 1].v - G[i].v); break; } }
+    const steh = this.akt.stehen;
+    let L;
+    if (ia < 0) { const ws = 1 - klemme(v / G[0].v, 0, 1); steh.setEffectiveWeight(ws); this.akt[G[0].n].setEffectiveWeight(1 - ws); L = G[0].L; }
+    else { const a = G[ia], b = G[Math.min(ia + 1, G.length - 1)]; this.akt[a.n].setEffectiveWeight(1 - w); if (b !== a) this.akt[b.n].setEffectiveWeight(w); else this.akt[a.n].setEffectiveWeight(1); L = mix(a.L, b.L, w); }
+    this.ph = (this.ph + dt * v / L) % 1;
+    for (const g of G) this.akt[g.n].time = ((this.ph + g.off) % 1) * g.d;
+    this.tStehen += dt; steh.time = this.tStehen % steh.getClip().duration;
+    this.mixer.update(0);
+    this.obj.scale.setScalar(fig.groesse || 1);
+    this.obj.updateMatrixWorld(true);
+    // Teamfarben
+    if (fig.teamFarben) { this.mats.Trikot && this.mats.Trikot.color.set(fig.teamFarben.trikot); this.mats.Hose && this.mats.Hose.color.set(fig.teamFarben.hose); }
+    const J = fig.j, B = this.b;
+    // Rumpf: Vorlage und Seitneigung der bisherigen Figur übernehmen (Becken→Hals), auf drei Wirbel verteilt
+    const pr = _rv[0].subVectors(J.hals.getWorldPosition(_rv[0]), J.becken.getWorldPosition(_rv[1]));
+    const mr = _rv[2].subVectors(B.Neck.getWorldPosition(_rv[2]), B.LowerBack.getWorldPosition(_rv[3]));
+    _rq[0].setFromUnitVectors(mr.normalize(), pr.normalize()); _rq[2].identity().slerp(_rq[0], 1 / 3);
+    for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
+    // Mit Schläger zusätzlich vorgebeugt (tiefer Schwerpunkt, Hände am Schläger), im Sprint etwas mehr
+    if (fig.schlaeger) {
+      const vq = fig.wurzel.getWorldQuaternion(_rq[0]), achse = _rv[0].set(1, 0, 0).applyQuaternion(vq);
+      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v) / 3);
+      for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
+    }
+    // Kopf: Blick wie die bisherige Figur (zum Ball)
+    _rq[0].copy(J.kopf.getWorldQuaternion(_rq[0])).multiply(this.kopfRuhe); B.Head.getWorldQuaternion(_rq[1]); setzeWeltQuat(B.Head, _rq[1].slerp(_rq[0], 0.85));
+    if (fig.schlaeger) {
+      const obenH = fig.s < 0 ? 'L' : 'R', untenH = obenH === 'L' ? 'R' : 'L';
+      const ferse = fig.ferse, top = fig.schaftTop, alt = _rv[6].subVectors(top, ferse), Ls = alt.length();
+      // obere Hand an ihre Griffstelle, der Schaft zeigt danach von der Kelle zur tatsächlichen oberen Hand
+      // Griffstellen relativ zur Schulter übertragen: die bisherige Figur steht geduckter, ihre Schultern liegen tiefer und weiter vorn
+      const vorn = _rv[5].set(0, 0, 1).applyQuaternion(fig.wurzel.getWorldQuaternion(_rq[2])), mitte = B.Spine.getWorldPosition(_rv[6]);
+      const griff = (n, out) => { out.subVectors(J['hand' + n].getWorldPosition(out), J.becken.getWorldPosition(_rv[7])).add(B.Hips.getWorldPosition(_rv[7]));
+        const f = _rv[7].subVectors(out, mitte).dot(vorn); if (f < 0.2) out.addScaledVector(vorn, 0.2 - f); return out; };
+      const untenZiel = griff(untenH, new V3());
+      this.armIK(obenH, griff(obenH, _rv[0]), this.pol(obenH, _rv[1], 0.25));
+      const hO = B[(obenH === 'L' ? 'Left' : 'Right') + 'Hand'].getWorldPosition(_rv[0]), dir = _rv[1].subVectors(hO, ferse).normalize();
+      _rq[0].setFromUnitVectors(ACHSE_Y, dir); setzeWeltQuat(fig.schaftObj, _rq[0]);
+      // untere Hand: gewünschte Stelle am Schaft; liegt sie außer Reichweite, rückt sie zur schulternächsten Stelle des Schafts
+      const lU = untenH === 'L' ? 'Left' : 'Right', schU = B[lU + 'Arm'].getWorldPosition(_rv[3]), reich = (this.arm[untenH][0] + this.arm[untenH][1]) * this.obj.scale.x * 0.97;
+      const wunschT = klemme(untenZiel.sub(ferse).dot(dir), 0.25, Ls - 0.15);
+      // Kandidaten entlang des Schafts: erreichbar, vor der Körperfront (sonst sticht der Unterarm durch den Rumpf), möglichst nah an der Wunschstelle
+      let tU = wunschT, best = -Infinity;
+      for (let k = 0; k <= 16; k++) {
+        const t = mix(0.25, Ls - 0.12, k / 16), q = _rv[4].copy(ferse).addScaledVector(dir, t), dS = q.distanceTo(schU), f = q.sub(mitte).dot(vorn);
+        const wert = -Math.max(0, dS - reich) * 20 - Math.max(0, 0.16 - f) * 8 - Math.abs(t - wunschT);
+        if (wert > best) { best = wert; tU = t; }
+      }
+      const ziel = _rv[2].copy(ferse).addScaledVector(dir, tU);
+      this.armIK(untenH, ziel, this.pol(untenH, _rv[3], 0.45));
+    }
+    this.obj.updateMatrixWorld(true);
+  }
+}
 /** Schrittplaner: Standfuß bleibt fixiert (kein Fußgleiten), Schwungfuß landet vorausschauend.
  *  Ohne Gangdaten (Torhüter): Schritte nach Abweichung. Mit Gangdaten (Feldspieler): Laufrhythmus mit
  *  tempoabhängiger Schrittfrequenz, Kontakt- und Flugphase, Abrollen (Ferse → Ballen) und Beckenhub. */
@@ -4388,6 +4559,7 @@ const Spiel = {
     document.body.classList.add('frei'); halle.scheiben.visible = true; halle.scheibenListe.forEach(s => { s.treffer = 0; s.mesh.material.opacity = 0.88; s.mesh.visible = true; });
     this.vorbereiten('A');
     const S = this.schuetze; S.reset(-4, 0); ball.reset(-4, 0); this.freiVersuch();
+    RealSpieler.aktivieren(S.fig, () => this.modus === 'frei' && this.schuetze && this.schuetze.fig === S.fig);
     if (huetchen) Parcours.aufstellen();
     this.zustand = 'aufstellung'; this.phaseT = 0; Kam.schnitt = true; HUD.trainingInfo(true);
     HUD.banner(`<span class="w">${t('f_titel1')}</span> ${t('f_titel2')}<small>${t('f_untertitel')}</small>`, 'neon');
