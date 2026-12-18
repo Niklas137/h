@@ -1809,9 +1809,16 @@ let _kelleTex = null, _haarTex = null, _stoffN = null, _steppN = null;
 /** Haarsträhnen als graue Rauschtextur (wird mit der Haarfarbe multipliziert). */
 function haarTextur() {
   if (_haarTex) return _haarTex;
-  const [c, g] = leinwand(128, 128), rng = zufallRng(3); g.fillStyle = '#c4c4c4'; g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 1100; i++) { const x = rng() * 128, y = rng() * 128, l = 8 + rng() * 18; g.strokeStyle = `rgba(${rng() < 0.5 ? '255,255,255' : '0,0,0'},${0.14 + rng() * 0.26})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rng() - 0.5) * 4, y + l); g.stroke(); }
-  _haarTex = texturAus(c, true); _haarTex.colorSpace = THREE.NoColorSpace; return _haarTex;
+  // Gekämmte Strähnen entlang u (Stirn → Scheitel → Hinterkopf): lange, leicht gewellte Linien, dazwischen dunklere Büschelfugen
+  const W = 512, [c, g] = leinwand(W, W), rng = zufallRng(3); g.fillStyle = '#a4a4a4'; g.fillRect(0, 0, W, W); g.lineCap = 'round';
+  for (let i = 0; i < 26; i++) { const y = rng() * W, h = 6 + rng() * 14; g.fillStyle = `rgba(0,0,0,${0.08 + rng() * 0.1})`; g.fillRect(0, y, W, h); }
+  for (let i = 0; i < 9000; i++) {
+    const x = rng() * W, y = rng() * W, l = 40 + rng() * 110, amp = 0.6 + rng() * 2.2, ph = rng() * 6.3, hell = rng() < 0.5;
+    g.strokeStyle = `rgba(${hell ? '255,255,255' : '0,0,0'},${0.08 + rng() * 0.22})`; g.lineWidth = 0.8 + rng() * 0.9; g.beginPath();
+    for (let k = 0; k <= 8; k++) { const xx = x + l * k / 8, yy = y + Math.sin(ph + k * 0.7) * amp; k ? g.lineTo(xx, yy) : g.moveTo(xx, yy); }
+    g.stroke(); if (x + l > W) { g.save(); g.translate(-W, 0); g.stroke(); g.restore(); }
+  }
+  _haarTex = texturAus(c, true); _haarTex.colorSpace = THREE.NoColorSpace; _haarTex.repeat.set(2, 2); _haarTex.anisotropy = 8; return _haarTex;
 }
 /** Faltenwurf für Trikot und Hose (Normalen-Textur, kachelbar). */
 function stoffNormal() {
@@ -1967,8 +1974,8 @@ function kopfGeometrie(frisur) {
     }
     if (frisur) {
       // weicher Übergang am Haaransatz: darunter liegt die Schale knapp unter der Kopfhaut
-      const f = glatt((n.y - haarGrenze(n.z, frisur) + 0.03) / 0.06);
-      const k = mix(0.94, 1 + frisur.dick + frisur.oben * Math.pow(Math.max(0, n.y), 1.5) + frisur.tolle * Math.max(0, n.z) * Math.max(0, n.y) * 2 + frisur.wirr * Math.sin(15 * Math.atan2(n.x, n.z) + n.y * 7), f);
+      const f = glatt((n.y - haarGrenze(n.z, frisur) + 0.04) / 0.11);   // breiter Übergang: die Schale läuft am Haaransatz flach aus statt mit Stufe
+      const k = mix(0.94, 1 + frisur.dick + frisur.oben * Math.pow(Math.max(0, n.y), 1.5) + frisur.tolle * Math.max(0, n.z) * Math.max(0, n.y) * 2 + frisur.wirr * Math.sin(15 * Math.atan2(n.x, n.z) + n.y * 7) + frisur.dick * 0.12 * Math.sin(21 * Math.atan2(n.z, n.y) + 9 * n.x) * Math.sin(13 * n.x + 2), f);   // + leichte Büschel
       x *= k; y = y * k + f * 0.004; z *= k;
     }
     p.setXYZ(i, x, y, z);
@@ -2231,9 +2238,10 @@ class Figur {
     for (const [name, g] of koerperGeos) { const me = new THREE.SkinnedMesh(g, m[name]); me.castShadow = true; me.frustumCulled = false; this.objekt.add(me); me.updateMatrixWorld(true); me.bind(this.skelett); this.koerperMeshes.push(me); if (name === 'armhaut') this.armMesh = me; if (name === 'beinhaut') this.beinMesh = me; }
     // ---------- Kopf mit gemaltem Gesicht, Ohren, Frisuren bzw. Torhütermaske ----------
     const Kf = J.kopf, ohr = (sx) => ohrGeometrie(sx);
-    M(geoMerken('kopf', () => verbinde([kopfGeometrie(null), ohr(1), ohr(-1)], [null, [0.75, 0.3], [0.75, 0.3]])), m.kopf, Kf, 0, 0.11, 0);
+    M(geoMerken('kopf', () => verbinde([kopfGeometrie(null), ohr(1), ohr(-1)], [null, [0.334, 0.468], [0.334, 0.468]])   /* Ohrfarbe von der Wange (Richtung 0,5 | −0,1 | 0,86): immer Haut, nie Haaransatz oder Bart */), m.kopf, Kf, 0, 0.11, 0);
     if (!gk) {
-      m.haar = std('#231711', 0.55, { map: haarTextur() }); m.band = std('#ffffff', 0.75);
+      // Haar: Strähnen als Farbe und Relief, gerichteter Glanz entlang der Kämmrichtung (anisotrop)
+      m.haar = new THREE.MeshPhysicalMaterial({ color: '#231711', roughness: 0.42, map: haarTextur(), bumpMap: haarTextur(), bumpScale: 1.2, anisotropy: 0.75, anisotropyRotation: 0 }); m.band = std('#ffffff', 0.75);
       this.frisuren = FRISUREN.map((f, i) => { const me = M(geoMerken('frisur' + i, () => kopfGeometrie(f)), m.haar, Kf, 0, 0.11, 0); me.visible = false; return me; });
       this.band = M(geoMerken('band', () => teilGeo(new THREE.TorusGeometry(0.0835, 0.0075, 6, 36), 0, 0, 0, Math.PI / 2 + 0.12, 0, 0, 1, 1.12, 1)), m.band, Kf, 0, 0.152, 0.003); this.band.visible = false;
       m.mimik = hautSchein(std('#ffffff', 0.58, { transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -6737,7 +6745,7 @@ function start() {
   UI.hauptmenue();
   document.addEventListener('visibilitychange', () => { if (document.hidden && ['anlauf', 'aufstellung', 'match'].includes(Spiel.zustand) && !Spiel.pausiert) UI.pauseAuf(); });
   window.__PARCOURS = PARCOURS; window.__Parcours = Parcours;
-  window.__fps = { kopfGeometrie, ohrGeometrie, Regelwerk, Ligastat, Match, Saison, Karriere, zweiteReihe, Parcours, PARCOURS, loeseSchuss, simuliereBisX, V3, THREE, renderer, szene, kamera, halle, Bild, Spiel, Config, Regeltests, Turnier, TeamDB, ball, UI, Eingabe, Kam, HUD, Ton, presetAnwenden, PRESETS, cfgSet, TuningPanel, Einst, Shootout };
+  window.__fps = { kopfGeometrie, ohrGeometrie, haarTextur, Regelwerk, Ligastat, Match, Saison, Karriere, zweiteReihe, Parcours, PARCOURS, loeseSchuss, simuliereBisX, V3, THREE, renderer, szene, kamera, halle, Bild, Spiel, Config, Regeltests, Turnier, TeamDB, ball, UI, Eingabe, Kam, HUD, Ton, presetAnwenden, PRESETS, cfgSet, TuningPanel, Einst, Shootout };
   requestAnimationFrame((t0) => { letzteZeit = t0; frame(t0); });
 }
 try { start(); }

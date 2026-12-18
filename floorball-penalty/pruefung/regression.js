@@ -344,7 +344,7 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       s.mimikEreignis = { name: 'frust', t: 1 }; lauf(90); erg.frust = zustand();
       // Mensch hält den Schuss: Spieler bleibt im Ausholen. Pfiffe oder Ballverlust abwarten und bis zu dreimal neu ansetzen; gewertet wird das Ausholen, sobald es eintritt
       s.mimikEreignis = null; erg.anstrengung = null;
-      for (let versuch = 0; versuch < 3 && !(erg.anstrengung && erg.anstrengung.sichtbar && erg.anstrengung.zustand === 'laden'); versuch++) {
+      for (let versuch = 0; versuch < 3 && !(erg.anstrengung && erg.anstrengung.sichtbar && erg.anstrengung.zustand === 'laden' && erg.anstrengung.deck > 0.8); versuch++) {
         let w = 0; while (M.phase !== 'spiel' && w < 1200) { S.schritt(1 / 120); w++; }
         M.steuer = e; M.eingabeT = 0; M.ents.forEach(x => { if (x.team === 'B') x.s.ballSperre = 3; }); M.gibBall(e); F.Eingabe.tasten.add('Enter');
         for (let k = 0; k < 90; k++) { S.schritt(1 / 120); if (k > 45 && s.zustand === 'laden') { const z = zustand(); if (z.sichtbar && z.deck > 0.8) { erg.anstrengung = { ...z, zustand: s.zustand, versuch }; break; } } }
@@ -773,9 +773,14 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       const mx = xs.reduce((a, q) => a + q[1], 0) / xs.length, mz = xs.reduce((a, q) => a + q[2], 0) / xs.length, aussen = xs.filter(q => q[0] > 0.084), d = (q) => Math.hypot(q[1] - mx, q[2] - mz);
       const mitte = Math.max(...aussen.filter(q => d(q) < 0.006).map(q => q[0])), randX = Math.max(...aussen.map(q => q[0]));
       const ohrMuschel = +((randX - mitte) * 1000).toFixed(1);
-      return { ohrMuschelMm: ohrMuschel, ecken: pos.count, naseSchmal: +((nase - naseSeite) * 100).toFixed(2), naseUeberWange: +((nase - wange) * 100).toFixed(2), augapfelUeberHoehlenrand: +((auge - hoehle) * 100).toFixed(2), braueUeberAuge: +((braue - auge) * 100).toFixed(2), haarPolOben: oben };
+      return { ohrMuschelMm: ohrMuschel, ecken: pos.count, naseSchmal: +((nase - naseSeite) * 100).toFixed(2), naseUeberWange: +((nase - wange) * 100).toFixed(2), augapfelUeberHoehlenrand: +((auge - hoehle) * 100).toFixed(2), braueUeberAuge: +((braue - auge) * 100).toFixed(2), haarPolOben: oben, haarRichtung: (() => {
+        // Strähnen gekämmt: Helligkeit ändert sich quer zur Strähne (v) deutlich stärker als längs (u)
+        const c = F.haarTextur().image, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, W = c.width; let lu = 0, lv = 0;
+        for (let y = 0; y < W - 1; y += 3) for (let x = 0; x < W - 1; x += 3) { const i = (y * W + x) * 4; lu += Math.abs(d[i] - d[i + 4]); lv += Math.abs(d[i] - d[i + W * 4]); }
+        return +(lv / lu).toFixed(2);
+      })() };
     });
-    pruef('Gesicht modelliert: Nase ≥ 2 cm über der Wange und schmal (≥ 1,9 cm über 12 % seitlich), Augapfel nicht eingesunken, Brauenbogen vor dem Auge, feines Netz; Haar ohne Pol auf dem Scheitel; Ohrmuschel ≥ 4 mm tief', ge.ecken > 8000 && ge.naseUeberWange >= 2 && ge.naseSchmal >= 1.9 && ge.augapfelUeberHoehlenrand > -0.3 && ge.braueUeberAuge > 0 && ge.haarPolOben < 3 && ge.ohrMuschelMm >= 4,   /* ein Pol wären 47 deckungsgleiche Ecken */ JSON.stringify(ge));
+    pruef('Gesicht modelliert: Nase ≥ 2 cm über der Wange und schmal (≥ 1,9 cm über 12 % seitlich), Augapfel nicht eingesunken, Brauenbogen vor dem Auge, feines Netz; Haar ohne Pol auf dem Scheitel; Ohrmuschel ≥ 4 mm tief; Haar mit gekämmten Strähnen', ge.ecken > 8000 && ge.naseUeberWange >= 2 && ge.naseSchmal >= 1.9 && ge.augapfelUeberHoehlenrand > -0.3 && ge.braueUeberAuge > 0 && ge.haarPolOben < 3 && ge.ohrMuschelMm >= 4 && ge.haarRichtung >= 1.5,   /* ein Pol wären 47 deckungsgleiche Ecken */ JSON.stringify(ge));
   });
 
   // 6) Turnier: 8 Teams mit Gruppen, eigene Spiele als KI simuliert, bis zur Siegerehrung
