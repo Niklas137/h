@@ -148,8 +148,8 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       const start = { modus: S.modus, huetchen: F.Parcours.gruppe.visible, info: document.getElementById('trainingInfo').textContent };
       for (let k = 0; k < 120 * 25; k++) S.schritt(1 / 120);                       // 25 s stehen: kein Zeitlimit
       const nachWarten = { zustand: S.zustand, ergebnis: S.versuch.ergebnis };
-      const geh = (x, z, max = 1800) => { E.lenkung = () => { const sp = S.schuetze.pos; ziel.set(x - sp.x, 0, z - sp.z); if (ziel.length() < 0.3) return { x: 0, y: 0, quelle: 'keine' }; ziel.normalize(); const { r, f } = F.Kam.rechtsVorne(); return { x: ziel.dot(r), y: ziel.dot(f), quelle: 'pad' }; }; for (let k = 0; k < max; k++) S.schritt(1 / 120); E.lenkung = alt; };
-      geh(15.95, 1.0);                                                              // in den Torhüterraum laufen (1 × 2,5 m ab x = 15,5), neben dem Torhüter
+      const geh = (x, z, max = 1800) => { E.lenkung = () => { const sp = S.schuetze.pos; ziel.set(x - sp.x, 0, z - sp.z); if (ziel.length() < 0.12) return { x: 0, y: 0, quelle: 'keine' }; ziel.normalize(); const { r, f } = F.Kam.rechtsVorne(); return { x: ziel.dot(r), y: ziel.dot(f), quelle: 'pad' }; }; for (let k = 0; k < max; k++) S.schritt(1 / 120); E.lenkung = alt; };
+      for (let v = 0; v < 3 && !(S.schuetze.pos.x > 15.55 && Math.abs(S.schuetze.pos.z) < 1.2); v++) geh(15.95, 1.0, 900);   // bis zu drei Anläufe (der Torhüter kann den Schützen abdrängen)                                                              // in den Torhüterraum laufen (1 × 2,5 m ab x = 15,5), neben dem Torhüter
       const imRaum = { x: +S.schuetze.pos.x.toFixed(2), z: +S.schuetze.pos.z.toFixed(2), ergebnis: S.versuch.ergebnis, zustand: S.zustand };
       geh(9, 0, 900);
       const schuesse = [];
@@ -742,21 +742,21 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       const F = window.__fps, S = F.Spiel, M = F.Match, L = F.TeamDB.liste, V3 = F.V3, Q = F.THREE.Quaternion, zufall = Math.random;
       let s0 = 11; Math.random = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
       S.starteSpiel5(L[0], L[1], null); S.pausiert = true;
-      const teile = ['handL', 'handR', 'fussL', 'fussR', 'kopf'], alt = new Map(), haltung = [], knie = []; const sp = { hand: 0, fuss: 0, kelle: 0, kopf: 0 }; let n = 0;
+      const teile = ['handL', 'handR', 'fussL', 'fussR', 'kopf'], alt = new Map(), haltung = [], knie = []; const sp = { hand: 0, fuss: 0, kelle: 0, kopf: 0 }, det = []; let n = 0;
       for (let k = 0; k < 120 * 40; k++) { S.schritt(1 / 120); if (M.phase !== 'spiel' && M.phase !== 'freischlag') { alt.clear(); continue; }
         for (const e of M.ents) { const f = e.s.fig, mp = M.welt(e, new V3()), cur = { k, mp: mp.clone(), kelle: f.ferse.clone().sub(mp) }; for (const t of teile) cur[t] = f.j[t].getWorldPosition(new V3()).sub(mp);
           const q = alt.get(e), neuGesetzt = f.planer.f.some(x => x.kt >= 9 && x.kt < 9.05);   /* Schrittplaner gerade neu gesetzt (Umsetzen nach Bank/Strafbank) */ if (q && q.k === k - 1 && q.mp.distanceTo(mp) < 0.15 && !neuGesetzt) { n++;   /* nur direkt aufeinanderfolgende Bilder: eingewechselte Spieler stehen vorher auf der Bank */ for (const t of [...teile, 'kelle']) { const v = cur[t].distanceTo(q[t]) * 120, g = t.slice(0, 4) === 'hand' ? 'hand' : t.slice(0, 4) === 'fuss' ? 'fuss' : t;
-            if ((g === 'hand' && v > 40) || (g === 'fuss' && v > 40) || (g === 'kelle' && v > 45) || (g === 'kopf' && v > 25)) sp[g]++; } }
+            if ((g === 'hand' && v > 40) || (g === 'fuss' && v > 40) || (g === 'kelle' && v > 45) || (g === 'kopf' && v > 25)) { sp[g]++; if (det.length < 6) det.push({ k, t, v: +v.toFixed(0), team: e.team, i: e.i, ph: M.phase, pt: +M.phaseT.toFixed(2), zu: e.s.zustand, anim: e.s.anim.name, ko: e.s.kontrolle, wurzelAbw: +f.wurzel.position.distanceTo(e.dreh ? new V3(-e.s.pos.x, 0, -e.s.pos.z) : e.s.pos).toFixed(2) }); } } }
           alt.set(e, cur);
           if (k % 15 === 0 && M.phase === 'spiel' && !e.s.kontrolle) { const top = f.schaftTop, d = new V3().subVectors(top, f.ferse).normalize(), hl = f.j.handL.getWorldPosition(new V3()), hr = f.j.handR.getWorldPosition(new V3());
             haltung.push({ wink: Math.acos(d.y) * 180 / Math.PI, topH: top.y, gap: Math.abs(new V3().subVectors(hl, f.ferse).dot(d) - new V3().subVectors(hr, f.ferse).dot(d)), ein: f.einhandW || 0 });
             const qi = f.wurzel.getWorldQuaternion(new Q()).invert(); for (const [nn, sg] of [['L', 1], ['R', -1]]) { const h = f.j['huefte' + nn].getWorldPosition(new V3()).applyQuaternion(qi), kk = f.j['knie' + nn].getWorldPosition(new V3()).applyQuaternion(qi), fu = f.j['fuss' + nn].getWorldPosition(new V3()).applyQuaternion(qi), u = (kk.y - fu.y) / ((h.y - fu.y) || 1); knie.push((kk.x - (fu.x + (h.x - fu.x) * u)) * sg); } } } }
       Math.random = zufall; S.leerlauf(); F.UI.hauptmenue();
       const mw = (a, k) => a.reduce((s, x) => s + x[k], 0) / a.length, beid = haltung.filter(x => x.ein < 0.1);
-      return { n, sp, wink: +mw(haltung, 'wink').toFixed(1), topH: +mw(haltung, 'topH').toFixed(3), gap: +mw(beid, 'gap').toFixed(3), einhand: +(haltung.filter(x => x.ein > 0.5).length / haltung.length).toFixed(2), knieInnen: knie.filter(x => x < -0.02).length, knieN: knie.length };
+      return { n, sp, det, wink: +mw(haltung, 'wink').toFixed(1), topH: +mw(haltung, 'topH').toFixed(3), gap: +mw(beid, 'gap').toFixed(3), einhand: +(haltung.filter(x => x.ein > 0.5).length / haltung.length).toFixed(2), knieInnen: knie.filter(x => x < -0.02).length, knieN: knie.length };
     });
     pruef('Haltung ohne Ball: Stock schräg (≥ 26°), obere Hand tief (≤ 0,92 m), Hände beidhändig ≥ 17 cm auseinander, teils einhändig', hb.wink >= 26 && hb.topH <= 0.92 && hb.gap >= 0.17 && hb.einhand > 0.03 && hb.einhand < 0.5, JSON.stringify(hb));
-    pruef('Bewegungsfluss: keine Sprünge (Hände > 40 m/s; Füße > 40 m/s höchstens 2, vorher rund 30; Kelle > 45 m/s höchstens 3; Kopf > 25 m/s höchstens 2), keine X-Beine', hb.n > 10000 && hb.sp.hand === 0 && hb.sp.fuss <= 2 && hb.sp.kelle <= 3 && hb.sp.kopf <= 2 && hb.knieInnen === 0, JSON.stringify({ n: hb.n, sp: hb.sp, knieInnen: hb.knieInnen, knieN: hb.knieN }));
+    pruef('Bewegungsfluss: keine Sprünge (Hände > 40 m/s; Füße > 40 m/s höchstens 2, vorher rund 30; Kelle > 45 m/s höchstens 3; Kopf > 25 m/s höchstens 2), keine X-Beine', hb.n > 10000 && hb.sp.hand === 0 && hb.sp.fuss <= 2 && hb.sp.kelle <= 3 && hb.sp.kopf <= 2 && hb.knieInnen === 0, JSON.stringify({ n: hb.n, sp: hb.sp, knieInnen: hb.knieInnen, knieN: hb.knieN, det: hb.det }));
   });
 
   // 5w) Gesicht: modelliertes Relief (Nase, Augenhöhlen mit Augapfel, Lippen, Kinn), feines Netz; Haarschale ohne Pol auf dem Scheitel

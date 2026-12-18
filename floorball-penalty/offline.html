@@ -2068,10 +2068,12 @@ function handGeometrie(art, daumen, dick = 1) {
 }
 /** Hallenschuh als Hülle entlang des Fußes (lokal: Knöchel im Ursprung, Sohle bei y = −0,08, Spitze nach +Z). */
 function schuhGeometrie() {
-  // Querschnitte: [z, halbe Breite, Oberkante y, Rundung]
-  const Q = [[-0.078, 0.012, -0.03, 1], [-0.07, 0.03, -0.005, 1], [-0.045, 0.038, 0.012, 1], [-0.01, 0.041, 0.016, 1], [0.03, 0.043, 0.004, 1], [0.07, 0.047, -0.018, 1], [0.115, 0.049, -0.032, 1], [0.16, 0.045, -0.04, 1], [0.19, 0.034, -0.048, 1], [0.205, 0.014, -0.058, 1]];
-  const seg = 18, pos = [], uv = [], idx = [], yS = -0.08, z0 = Q[0][0], z1 = Q[Q.length - 1][0];
-  Q.forEach(([z, w, yo], k) => {
+  // Querschnitte [z, halbe Breite, Oberkante y, Rundung, Unterkante y (optional)]; erste und letzte Zeile schließen Ferse und Spitze.
+  // Hohe Fersenkappe und Knöchelrand (Hallenschuh, der Stutzen verschwindet darin), gepolsterte Zunge, kräftige Zehenbox
+  const Q = [[-0.0865, 0.0008, -0.036, 1, -0.046], [-0.085, 0.009, -0.016, 1, -0.058], [-0.081, 0.019, 0.004, 1, -0.06], [-0.072, 0.031, 0.016, 1], [-0.048, 0.039, 0.026, 1], [-0.015, 0.042, 0.03, 1], [0.025, 0.044, 0.016, 1], [0.065, 0.048, -0.008, 1], [0.11, 0.05, -0.024, 1], [0.155, 0.047, -0.032, 1], [0.188, 0.037, -0.04, 1], [0.205, 0.019, -0.05, 1], [0.213, 0.004, -0.057, 1, -0.066]];
+  const seg = 24, pos = [], uv = [], idx = [], z0 = Q[0][0], z1 = Q[Q.length - 1][0];
+  Q.forEach(([z, w, yo, , yU], k) => {
+    const yS = yU ?? (SOHLE.oben - 0.004 + Math.max(0, z - 0.15) * 0.14);   // Schaft steht auf der Sohle, vorn leichter Zehensprung
     for (let j = 0; j <= seg; j++) {
       const th = j / seg * Math.PI * 2, sx = Math.sin(th), cy = Math.cos(th), yc = (yo + yS) / 2, ry = (yo - yS) / 2;
       const x = w * Math.sign(sx) * Math.pow(Math.abs(sx), 0.75), y = cy >= 0 ? yc + ry * Math.pow(cy, 0.8) : Math.max(yS, yc + ry * 1.25 * -Math.pow(-cy, 0.55));
@@ -2081,6 +2083,25 @@ function schuhGeometrie() {
   for (let k = 0; k < Q.length - 1; k++) for (let j = 0; j < seg; j++) { const a = k * (seg + 1) + j, b = a + seg + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   nahtGlaetten(g, Q.length, seg); return g;
+}
+/** Hallenschuh-Sohle: weiße Zwischensohle und Gummi-Laufsohle, etwas breiter als der Schaft, vorn hochgezogen (lokal wie schuhGeometrie). */
+const SOHLE = { unten: -0.08, gummi: -0.0715, oben: -0.056 };
+function sohleGeometrie(gummi) {
+  // Umriss in Aufsicht (x, z): Ferse rund, Ballen am breitesten, Spitze rund
+  const R = [[-0.083, 0.0], [-0.08, 0.022], [-0.07, 0.034], [-0.045, 0.04], [-0.01, 0.042], [0.03, 0.044], [0.07, 0.05], [0.115, 0.052], [0.16, 0.048], [0.19, 0.038], [0.207, 0.022], [0.214, 0]];
+  const pts = [...R.map(([z, w]) => [w + 0.003, z]), ...R.slice().reverse().map(([z, w]) => [-(w + 0.003), z])];
+  const form = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const y0 = gummi ? SOHLE.unten : SOHLE.gummi, y1 = gummi ? SOHLE.gummi : SOHLE.oben;
+  const g = new THREE.ExtrudeGeometry(form, { depth: y1 - y0 - 0.002, bevelEnabled: true, bevelThickness: 0.001, bevelSize: 0.0015, bevelSegments: 2, curveSegments: 4 });
+  g.rotateX(-Math.PI / 2); g.translate(0, y0 + 0.001, 0);                                          // Form (x, −z) → Boden (z zurückgespiegelt), Extrusion nach oben
+  const p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setY(i, p.getY(i) + Math.max(0, z - 0.15) * 0.14); }   // Zehensprung
+  g.computeVertexNormals(); return g;
+}
+/** Gepolsterter Knöchelrand des Hallenschuhs: Ring um die Schaftöffnung, hinten höher als vorn (lokal wie schuhGeometrie). */
+function schuhKragen() {
+  const g = new THREE.TorusGeometry(1, 0.0065, 8, 28); g.rotateX(Math.PI / 2); g.scale(0.037, 1, 0.047);
+  const p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setY(i, p.getY(i) + 0.024 - z * 0.12); }
+  g.translate(0, 0, -0.026); g.computeVertexNormals(); return g;
 }
 /** Normalen an der Naht eines Schlauchs (erste und letzte Spalte) mitteln, damit keine Kante sichtbar ist. */
 function nahtGlaetten(g, ringe, seg, start = 0) {
@@ -2174,7 +2195,7 @@ class Figur {
     m.armhaut = hautSchein(std('#e0ac85', 0.6)); m.beinhaut = hautSchein(std('#e0ac85', 0.6));
     m.unterzieher = std('#16181c', 0.7, { normalMap: stoff, normalScale: new THREE.Vector2(0.35, 0.35) }); m.tights = std('#111317', 0.62, { normalMap: stoff, normalScale: new THREE.Vector2(0.3, 0.3) });
     m.trikot = std('#ffffff', 0.8, { normalMap: stoff, normalScale: ns() }); m.aermel = std('#ffffff', 0.8, { normalMap: stoff, normalScale: ns() });
-    m.hose = std('#ffffff', 0.86, { normalMap: stoff, normalScale: ns() }); m.stutzen = std('#ffffff', 0.92); m.schuh = std('#ffffff', 0.5);
+    m.hose = std('#ffffff', 0.86, { normalMap: stoff, normalScale: ns() }); m.stutzen = std('#ffffff', 0.92); m.schuh = std('#ffffff', 0.5); m.sohle = std('#eeebe2', 0.6); m.gummi = std('#8a6440', 0.85); m.polster = std('#2a2c31', 0.75);
     const M = (geo, mat, p, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); me.castShadow = true; p.add(me); return me; };
     // ---------- Durchgehender Körper als Skinned Mesh: je Material ein Mesh, Gelenke bleiben weich ----------
     this.objekt.updateMatrixWorld(true);
@@ -2296,7 +2317,7 @@ class Figur {
     for (const n of ['L', 'R']) {
       const sx = n === 'L' ? 1 : -1;
       if (gk) M(geoMerken('offen' + n, () => handGeometrie('offen', sx, 1.28)), m.handschuh, J['hand' + n]); else M(geoMerken('faust' + n, () => handGeometrie('faust', sx)), m.haut, J['hand' + n]);
-      M(schuh, m.schuh, J['fuss' + n]);
+      M(schuh, m.schuh, J['fuss' + n]); M(geoMerken('sohleZ', () => sohleGeometrie(false)), m.sohle, J['fuss' + n]); M(geoMerken('sohleG', () => sohleGeometrie(true)), m.gummi, J['fuss' + n]); M(geoMerken('kragen', schuhKragen), m.polster, J['fuss' + n]);
     }
   }
   baueSchlaeger() {
