@@ -768,9 +768,14 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
         for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); const d = v.clone().normalize().dot(ziel); if (d > best) { best = d; bz = v.z; } } return bz; };
       const nase = z(0, -0.14), naseSeite = (z(0.12, -0.14) + z(-0.12, -0.14)) / 2, wange = (z(0.3, -0.14) + z(-0.3, -0.14)) / 2, auge = (z(0.33, 0.112) + z(-0.33, 0.112)) / 2, hoehle = (z(0.22, 0.13) + z(-0.22, 0.13)) / 2, braue = (z(0.31, 0.25) + z(-0.31, 0.25)) / 2;
       const hs = F.kopfGeometrie({ dick: 0.05, oben: 0.04, stirn: 1, nacken: 0.6, tolle: 0, ohr: 0.2, wirr: 0 }), hp = hs.getAttribute('position'); let oben = 0, v2 = new V(); for (let i = 0; i < hp.count; i++) { v2.fromBufferAttribute(hp, i); if (v2.clone().normalize().y > 0.999) oben++; }
-      return { ecken: pos.count, naseSchmal: +((nase - naseSeite) * 100).toFixed(2), naseUeberWange: +((nase - wange) * 100).toFixed(2), augapfelUeberHoehlenrand: +((auge - hoehle) * 100).toFixed(2), braueUeberAuge: +((braue - auge) * 100).toFixed(2), haarPolOben: oben };
+      // Ohr: Muscheltiefe = Abstand der Außenfläche in der Mitte zum Rand (seitliche Richtung), linkes Ohr
+      const og = F.ohrGeometrie(1), op = og.getAttribute('position'); let xs = []; for (let i = 0; i < op.count; i++) xs.push([op.getX(i), op.getY(i), op.getZ(i)]);
+      const mx = xs.reduce((a, q) => a + q[1], 0) / xs.length, mz = xs.reduce((a, q) => a + q[2], 0) / xs.length, aussen = xs.filter(q => q[0] > 0.084), d = (q) => Math.hypot(q[1] - mx, q[2] - mz);
+      const mitte = Math.max(...aussen.filter(q => d(q) < 0.006).map(q => q[0])), randX = Math.max(...aussen.map(q => q[0]));
+      const ohrMuschel = +((randX - mitte) * 1000).toFixed(1);
+      return { ohrMuschelMm: ohrMuschel, ecken: pos.count, naseSchmal: +((nase - naseSeite) * 100).toFixed(2), naseUeberWange: +((nase - wange) * 100).toFixed(2), augapfelUeberHoehlenrand: +((auge - hoehle) * 100).toFixed(2), braueUeberAuge: +((braue - auge) * 100).toFixed(2), haarPolOben: oben };
     });
-    pruef('Gesicht modelliert: Nase ≥ 2 cm über der Wange und schmal (≥ 1,9 cm über 12 % seitlich), Augapfel nicht eingesunken, Brauenbogen vor dem Auge, feines Netz; Haar ohne Pol auf dem Scheitel', ge.ecken > 8000 && ge.naseUeberWange >= 2 && ge.naseSchmal >= 1.9 && ge.augapfelUeberHoehlenrand > -0.3 && ge.braueUeberAuge > 0 && ge.haarPolOben < 3,   /* ein Pol wären 47 deckungsgleiche Ecken */ JSON.stringify(ge));
+    pruef('Gesicht modelliert: Nase ≥ 2 cm über der Wange und schmal (≥ 1,9 cm über 12 % seitlich), Augapfel nicht eingesunken, Brauenbogen vor dem Auge, feines Netz; Haar ohne Pol auf dem Scheitel; Ohrmuschel ≥ 4 mm tief', ge.ecken > 8000 && ge.naseUeberWange >= 2 && ge.naseSchmal >= 1.9 && ge.augapfelUeberHoehlenrand > -0.3 && ge.braueUeberAuge > 0 && ge.haarPolOben < 3 && ge.ohrMuschelMm >= 4,   /* ein Pol wären 47 deckungsgleiche Ecken */ JSON.stringify(ge));
   });
 
   // 6) Turnier: 8 Teams mit Gruppen, eigene Spiele als KI simuliert, bis zur Siegerehrung

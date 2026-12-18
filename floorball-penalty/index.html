@@ -1988,6 +1988,20 @@ function verbinde(liste, festUv) {
 }
 /** Einzelteil für verbinde(): Geometrie verschieben, drehen, skalieren. */
 function teilGeo(geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) { geo.scale(sx, sy, sz); if (rx) geo.rotateX(rx); if (ry) geo.rotateY(ry); if (rz) geo.rotateZ(rz); geo.translate(x, y, z); return geo; }
+/** Ohr: flache Ohrmuschel (rund 6 × 3,5 cm) mit vertiefter Muschel und erhabenem Rand (Helix), leicht nach hinten geneigt und vom Kopf abstehend. sx = Seite (+1 links). */
+function ohrGeometrie(sx) {
+  const R = 0.024, g = new THREE.SphereGeometry(R, 24, 18), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i) * 0.36, y = p.getY(i) * 1.25, z = p.getZ(i) * 0.72;
+    if (x * sx > 0) {                                                                          // Außenseite: Muschel vertieft, Rand erhaben, Ohrläppchen unten voller
+      const rr = Math.hypot(y / (R * 1.25), z / (R * 0.72)), schale = Math.exp(-((rr / 0.55) ** 2)), rand = Math.exp(-(((rr - 0.84) / 0.11) ** 2)), laeppchen = y < -R * 0.6 ? 0.6 : 1;
+      x += sx * (-0.0062 * schale * laeppchen + 0.0016 * rand);
+    }
+    p.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals();
+  return teilGeo(g, sx * 0.084, -0.006, -0.008, -0.18, sx * 0.32, 0);                          // nach hinten geneigt, abstehend, Mitte etwa zwischen Auge und Nasenboden
+}
 /** Kapselstück zwischen zwei Punkten (für Finger). */
 function glied(a, b, r) { const A = new V3(...a), B = new V3(...b), l = A.distanceTo(B), g = new THREE.CapsuleGeometry(r, l, 3, 7); g.applyQuaternion(new Q4().setFromUnitVectors(ACHSE_Y, B.clone().sub(A).normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); return g; }
 /**
@@ -2216,7 +2230,7 @@ class Figur {
     this.koerperMeshes = [];
     for (const [name, g] of koerperGeos) { const me = new THREE.SkinnedMesh(g, m[name]); me.castShadow = true; me.frustumCulled = false; this.objekt.add(me); me.updateMatrixWorld(true); me.bind(this.skelett); this.koerperMeshes.push(me); if (name === 'armhaut') this.armMesh = me; if (name === 'beinhaut') this.beinMesh = me; }
     // ---------- Kopf mit gemaltem Gesicht, Ohren, Frisuren bzw. Torhütermaske ----------
-    const Kf = J.kopf, ohr = (sx) => teilGeo(new THREE.SphereGeometry(0.022, 12, 8), sx * 0.083, -0.004, -0.005, 0, 0, 0, 0.42, 1.05, 0.75);
+    const Kf = J.kopf, ohr = (sx) => ohrGeometrie(sx);
     M(geoMerken('kopf', () => verbinde([kopfGeometrie(null), ohr(1), ohr(-1)], [null, [0.75, 0.3], [0.75, 0.3]])), m.kopf, Kf, 0, 0.11, 0);
     if (!gk) {
       m.haar = std('#231711', 0.55, { map: haarTextur() }); m.band = std('#ffffff', 0.75);
@@ -6723,7 +6737,7 @@ function start() {
   UI.hauptmenue();
   document.addEventListener('visibilitychange', () => { if (document.hidden && ['anlauf', 'aufstellung', 'match'].includes(Spiel.zustand) && !Spiel.pausiert) UI.pauseAuf(); });
   window.__PARCOURS = PARCOURS; window.__Parcours = Parcours;
-  window.__fps = { kopfGeometrie, Regelwerk, Ligastat, Match, Saison, Karriere, zweiteReihe, Parcours, PARCOURS, loeseSchuss, simuliereBisX, V3, THREE, renderer, szene, kamera, halle, Bild, Spiel, Config, Regeltests, Turnier, TeamDB, ball, UI, Eingabe, Kam, HUD, Ton, presetAnwenden, PRESETS, cfgSet, TuningPanel, Einst, Shootout };
+  window.__fps = { kopfGeometrie, ohrGeometrie, Regelwerk, Ligastat, Match, Saison, Karriere, zweiteReihe, Parcours, PARCOURS, loeseSchuss, simuliereBisX, V3, THREE, renderer, szene, kamera, halle, Bild, Spiel, Config, Regeltests, Turnier, TeamDB, ball, UI, Eingabe, Kam, HUD, Ton, presetAnwenden, PRESETS, cfgSet, TuningPanel, Einst, Shootout };
   requestAnimationFrame((t0) => { letzteZeit = t0; frame(t0); });
 }
 try { start(); }
