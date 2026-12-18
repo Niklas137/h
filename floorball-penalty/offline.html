@@ -1228,7 +1228,11 @@ function ledTextur() {
   const [c, g] = leinwand(2048, 64); g.fillStyle = '#05070b'; g.fillRect(0, 0, 2048, 64);
   g.font = '900 44px system-ui,sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
   const teile = [['FLOORBALL PENALTY SHOWDOWN', '#ffd23f'], ['★', '#ffffff'], ['UNIHOCKEY', '#38c6ff'], ['★', '#ffffff'], ['VOLTA ENERGIE', '#7dd3fc'], ['★', '#ffffff'], ['KLICKBALL', '#ff6b6b'], ['★', '#ffffff']];
-  let x = 20; for (const [txt, f] of teile) { g.fillStyle = f; g.fillText(txt, x, 34); x += g.measureText(txt).width + 46; }
+  // Text füllt die Texturbreite genau: Schrift verkleinern, falls nötig, gleiche Lücken auch vom Ende zum Anfang (die Textur wiederholt sich nahtlos)
+  let gr = 44; const breite = () => teile.reduce((sum, [txt]) => sum + g.measureText(txt).width, 0);
+  while (breite() + teile.length * 30 > 2048 && gr > 24) { gr -= 1; g.font = `900 ${gr}px system-ui,sans-serif`; }
+  const luecke = (2048 - breite()) / teile.length;
+  let x = luecke / 2; for (const [txt, f] of teile) { g.fillStyle = f; g.fillText(txt, x, 34); x += g.measureText(txt).width + luecke; }
   g.fillStyle = 'rgba(0,0,0,.55)'; for (let i = 0; i < 2048; i += 4) g.fillRect(i, 0, 1, 64); for (let j = 0; j < 64; j += 4) g.fillRect(0, j, 2048, 1);
   return texturAus(c, true);
 }
@@ -1619,15 +1623,16 @@ class Halle {
       for (const [a, c, u, v] of e) { bannerPos.push(x + tx * a, y + c, z + tz * a); bannerUv.push(u, v); bannerNor.push(nx, 0, nz); }
     };
     const ledPos = [], ledUv = [];
-    const led = (x0, z0, x1, z1) => { const l = Math.hypot(x1 - x0, z1 - z0) / 30, y0 = 5.25, y1 = 6.05; ledPos.push(x0, y0, z0, x1, y0, z1, x1, y1, z1, x0, y0, z0, x1, y1, z1, x0, y1, z0); ledUv.push(0, 0, l, 0, l, 1, 0, 0, l, 1, 0, 1); };
+    // Laufband einmal rund um die Halle: Texturkoordinate läuft über die Ecken weiter, ganze Zahl Wiederholungen – keine Naht, an der der Text neu beginnt
+    const ledUm = 4 * A.hx + 4 * A.hz, ledK = Math.max(1, Math.round(ledUm / 30)) / ledUm; let ledU0 = 0;
+    const led = (x0, z0, x1, z1) => { const l = Math.hypot(x1 - x0, z1 - z0) * ledK, u = ledU0, y0 = 5.25, y1 = 6.05; ledPos.push(x0, y0, z0, x1, y0, z1, x1, y1, z1, x0, y0, z0, x1, y1, z1, x0, y1, z0); ledUv.push(u, 0, u + l, 0, u + l, 1, u, 0, u + l, 1, u, 1); ledU0 += l; };
     for (const s of [-1, 1]) {
       const wl = new THREE.Mesh(wandGeo(A.hx * 2, A.hoehe), wandMat); wl.position.set(0, A.hoehe / 2, s * A.hz); wl.rotation.y = s > 0 ? Math.PI : 0; G.add(wl);
       const wk = new THREE.Mesh(wandGeo(A.hz * 2, A.hoehe), wandMat); wk.position.set(s * A.hx, A.hoehe / 2, 0); wk.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2; G.add(wk);
       for (let i = 0; i < 9; i++) banner(-24 + i * 6, 9.2, s * (A.hz - 0.12), 0, -s, i + (s > 0 ? 3 : 0));
       for (let i = 0; i < 5; i++) banner(s * (A.hx - 0.12), 9.2, -12 + i * 6, -s, 0, i + (s > 0 ? 1 : 5));
-      if (s > 0) { led(A.hx, s * (A.hz - 0.1), -A.hx, s * (A.hz - 0.1)); led(s * (A.hx - 0.1), -A.hz, s * (A.hx - 0.1), A.hz); }
-      else { led(-A.hx, s * (A.hz - 0.1), A.hx, s * (A.hz - 0.1)); led(s * (A.hx - 0.1), A.hz, s * (A.hx - 0.1), -A.hz); }
     }
+    led(-A.hx, -(A.hz - 0.1), A.hx, -(A.hz - 0.1)); led(A.hx - 0.1, -A.hz, A.hx - 0.1, A.hz); led(A.hx, A.hz - 0.1, -A.hx, A.hz - 0.1); led(-(A.hx - 0.1), A.hz, -(A.hx - 0.1), -A.hz);   // Umlauf in einer Richtung
     const eigen = (pos, uv, nor, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals(); const me = new THREE.Mesh(g, mat); G.add(me); return me; };
     eigen(bannerPos, bannerUv, bannerNor, bannerMat); eigen(ledPos, ledUv, null, this.ledMat);
     // ---------- Decke, Träger, Strahler ----------
@@ -1695,7 +1700,9 @@ class Halle {
 const MASS = { ob: 0.44, ub: 0.44, oa: 0.29, ua: 0.26, knoechel: 0.08, schaft: 0.98 };
 const ARM_REICH = (MASS.oa + MASS.ua) * 0.97;
 const ACHSE_Y = new V3(0, 1, 0);
-const GRIFF = 0.078;                                   // Abstand Handgelenk → Schaftachse bei geschlossener Faust
+const GRIFF = 0.078;
+/** Abstand der unteren Hand unter der oberen je Animation (m), nach Floorball-Technik: Dribbeln eng, Pass mittel, Schuss weit. */
+const GRIFF_BREITE = { dribbel: 0.28, bereit: 0.28, ausholen: 0.42, schuss: 0.42, nachlauf: 0.38, taeuschung: 0.36, finte: 0.3 };                                   // Abstand Handgelenk → Schaftachse bei geschlossener Faust
 /* Texturspeicher mit Obergrenze (der Team-Editor erzeugt beim Farbwählen laufend neue Varianten) */
 const _texCache = new Map();
 function texMerken(key, erzeuge) {
@@ -2183,7 +2190,9 @@ class Figur {
     schlauch([[H - 0.03, 0.068, 0.062], [H + 0.03, 0.055, 0.054, 0, 1, 1.06], [H + 0.08, 0.049, 0.05, 0.004], [H + 0.11, 0.045, 0.047, 0.008]], [[H - 0.03, { brust: 0.6, hals: 0.4 }], [H + 0.03, { hals: 1 }], [H + 0.07, { hals: 0.6, kopf: 0.4 }], [H + 0.11, { kopf: 1 }]], 0, 0, 'haut', 14, 1, [[H - 0.03, 0.12], [H + 0.03, 0.08], [H + 0.11, 0]]);
     // Hose: Becken und Hosenbeine
     const hb = gk ? 1.1 : 1;
-    schlauch([[B - 0.1, 0.174 * hb, 0.128 * hb, 0, 1, 1.08], [B - 0.03, 0.17 * hb, 0.124 * hb, 0, 1, 1.06], [B + 0.04, 0.162 * hb, 0.12 * hb], [B + 0.07, 0.158 * hb, 0.118 * hb]], [[B - 0.1, { becken: 1 }], [B + 0.07, { becken: 1 }]], 0, 0, 'hose', 24, 1, [[B - 0.1, 0.03], [B + 0.07, 0.02]]);
+    // Der Hosenbund liegt unter dem Trikot: oberhalb des Trikotsaums schmaler (Feldspieler), damit er beim Vorbeugen und Saumschwingen nicht durch das Trikot sticht
+    const hbo = gk ? 1 : 0.9;
+    schlauch([[B - 0.1, 0.174 * hb, 0.128 * hb, 0, 1, gk ? 1.08 : 1.02], [B - 0.03, 0.17 * hb * (gk ? 1 : 0.95), 0.124 * hb * hbo, 0, 1, gk ? 1.06 : 1], [B + 0.04, 0.162 * hb * (gk ? 1 : 0.94), 0.12 * hb * hbo], [B + 0.07, 0.158 * hb * (gk ? 1 : 0.93), 0.118 * hb * hbo]], [[B - 0.1, { becken: 1 }], [B + 0.07, { becken: 1 }]], 0, 0, 'hose', 24, 1, [[B - 0.1, 0.03], [B + 0.07, 0.02]]);
     for (const sx of [1, -1]) {
       const n = sx > 0 ? 'L' : 'R', cx = sx * hX, sh = sx * schX, kn = 'knie' + n, hu = 'huefte' + n, fu = 'fuss' + n, el = 'ellbogen' + n, sc = 'schulter' + n, ha = 'hand' + n;
       if (gk) {
@@ -2482,6 +2491,12 @@ class Figur {
       }
     }
     const sDir = tmpZiel[2].subVectors(top, ferse).normalize();
+    // Schaft dreht sich höchstens mit 30 rad/s (kein Sprung des Schaftendes, z. B. wenn die Reichweitengrenze die Lösung wechselt); nach dem Versetzen der Figur keine Begrenzung
+    if (this.sDirAlt && this._dt > 0 && this._dt < 0.1 && this.fersAlt && this.fersAlt.distanceTo(ferse) < 0.6) {
+      const c = klemme(this.sDirAlt.dot(sDir), -1, 1), ang = Math.acos(c), maxW = 30 * this._dt;
+      if (ang > maxW && ang > 1e-4) { _q2.setFromUnitVectors(this.sDirAlt, sDir); _q3.identity().slerp(_q2, maxW / ang); sDir.copy(this.sDirAlt).applyQuaternion(_q3).normalize(); top.copy(ferse).addScaledVector(sDir, L); }
+    }
+    (this.sDirAlt || (this.sDirAlt = new V3())).copy(sDir); (this.fersAlt || (this.fersAlt = new V3())).copy(ferse);
     // Kelle ausrichten (flach, Kellenblatt kippbar)
     const X = _d.copy(b), Y = _u.set(0, 1, 0).applyAxisAngle(X, P.kNeig || 0), Z = tmpZiel[3].crossVectors(X, Y);
     _m.makeBasis(X, Y, Z); this.kelleObj.quaternion.setFromRotationMatrix(_m); this.kelleObj.position.copy(ferse);
@@ -2489,21 +2504,33 @@ class Figur {
     if (!ik) { for (const n of ['L', 'R']) { J['schulter' + n].rotation.set(-0.7, 0, 0); J['ellbogen' + n].rotation.set(-0.6, 0, 0); J['schulter' + n].updateMatrixWorld(true); } return; }
     // Hände: Handgelenk liegt eine Faustbreite vor dem Schaft (von der Schulter aus gesehen), die Finger schließen sich um den Schaft
     const qk = this.koerper.getWorldQuaternion(_q), sO = obenH === 'L' ? 1 : -1, achse0 = _n.copy(ferse).addScaledVector(_u.set(0, 1, 0), 0.025);
-    const greife = (seite, vomTop, pol) => {
+    const greife = (seite, vomTop, pol, frei, fw) => {
       const sch = J['schulter' + seite], sp = sch.getWorldPosition(tmpZiel[5]), G = tmpZiel[4].copy(top).addScaledVector(sDir, -vomTop);
       const d = tmpZiel[6].subVectors(G, sp); d.addScaledVector(sDir, -d.dot(sDir)); if (d.lengthSq() < 1e-8) d.set(0, -1, 0).addScaledVector(sDir, sDir.y); d.normalize();
       const W = tmpZiel[7].copy(G).addScaledVector(d, -GRIFF);
+      if (frei && fw > 0) W.lerp(frei, fw);   // einhändig: Hand löst sich vom Schaft und schwingt frei mit
       zweiKnochenIK(sch, J['ellbogen' + seite], W, pol.applyQuaternion(qk).add(sp), MASS.oa * gr, MASS.ua * gr);
+      if (frei && fw > 0.5) { const hand = J['hand' + seite], ep = J['ellbogen' + seite].getWorldPosition(tmpZiel[5]), hp = hand.getWorldPosition(tmpZiel[6]); richteHand(hand, tmpZiel[4].subVectors(hp, ep).normalize(), _u.set(0, 1, 0).applyQuaternion(qk).multiplyScalar(-1)); return; }
       // Faust am tatsächlichen Handgelenk ausrichten: zeigt zum Schaft, Faustachse liegt auf dem Schaft
       const hand = J['hand' + seite], hp = hand.getWorldPosition(tmpZiel[5]), fuss = tmpZiel[4].copy(achse0).addScaledVector(sDir, (hp.x - achse0.x) * sDir.x + (hp.y - achse0.y) * sDir.y + (hp.z - achse0.z) * sDir.z);
       const zeig = tmpZiel[6].subVectors(fuss, hp); if (zeig.lengthSq() < 1e-8) zeig.copy(d); zeig.normalize();
       richteHand(hand, zeig, tmpZiel[7].crossVectors(sDir, zeig).multiplyScalar(-this.s));
     };
     greife(obenH, 0.055, _c.set(sO * 0.6, -0.2, -0.5));
-    // Untere Hand: so tief wie der Arm reicht (höchstens 36 cm unter der oberen)
-    const su = J['schulter' + untenH].getWorldPosition(tmpZiel[5]); let tief = 0.1;
-    for (let dd = 0.4; dd >= 0.1; dd -= 0.04) { tmpZiel[4].copy(top).addScaledVector(sDir, -dd); if (tmpZiel[4].distanceTo(su) <= ARM_REICH * gr + GRIFF * 0.6) { tief = dd; break; } }
-    greife(untenH, tief, _c.set(-sO * 0.5, -0.4, -0.45));
+    // Untere Hand: Griffbreite je Aktion (Dribbeln 20–30 cm, Pass 30–40 cm, Schuss 35–45 cm unter der oberen Hand), höchstens so tief wie der Arm reicht
+    const su = J['schulter' + untenH].getWorldPosition(tmpZiel[5]), reich = (MASS.oa + MASS.ua) * gr * 0.99 + GRIFF * 0.9; let tief = 0;
+    for (let dd = GRIFF_BREITE[P.anim] ?? 0.28; dd >= 0.1; dd -= 0.02) { tmpZiel[4].copy(top).addScaledVector(sDir, -dd); if (tmpZiel[4].distanceTo(su) <= reich) { tief = dd; break; } }
+    // Ohne Ball und ohne erreichbaren Griffpunkt (Laufschritt dreht die Schulter weg): nur die obere Hand führt, der andere Arm schwingt im Laufrhythmus
+    const einhandZiel = !tief && P.einhand ? 1 : 0, dtg = Math.min(this._dt || 1 / 60, 1 / 20);
+    this.einhandW = (this.einhandW || 0) + (einhandZiel - (this.einhandW || 0)) * (1 - Math.exp(-(einhandZiel ? 7 : 10) * dtg));
+    let frei = null;
+    if (this.einhandW > 0.002) {
+      const ph = (this.planer && this.planer.phase) || 0, sw = Math.sin(ph + (untenH === 'L' ? Math.PI : 0)), sx = untenH === 'L' ? 1 : -1;
+      frei = _d.set(sx * 0.24, 0.98 + 0.05 * Math.abs(sw), 0.12 + 0.26 * sw); w.localToWorld(frei);
+    }
+    // Griffhöhe zeitlich glätten: die Hand gleitet am Schaft, statt zwischen erreichbar/nicht erreichbar zu springen
+    const tiefZiel = tief || 0.12; this.tiefG = this.tiefG == null || !(this._dt > 0) ? tiefZiel : this.tiefG + (tiefZiel - this.tiefG) * (1 - Math.exp(-14 * Math.min(this._dt, 1 / 20)));
+    greife(untenH, this.tiefG, _c.set(-sO * 0.5, -0.4, -0.45), frei, this.einhandW);
   }
 }
 const tmpZiel = [...Array(8)].map(() => new V3());
@@ -2624,7 +2651,8 @@ class Schrittplaner {
     const e = this.f.map(f => Math.hypot(f.p.x - this.ideal(_n, pos, yaw, f.seite, b).x, f.p.z - _n.z));
     this.starte(e[0] > e[1] ? 0 : 1, dauer);
   }
-  starte(i, dauer, t0 = 0) { const f = this.f[i]; f.s.copy(f.p); f.yawS = f.yaw ?? 0; f.t = t0; f.d = dauer; f.schwingt = true; this.letzter = i; this.seit = 0; }
+  /** Schritt beginnen. t0 > 0 verkürzt den Schritt (Eilschritt), ohne den Fuß zu versetzen: Start immer an der aktuellen Position mit t = 0. */
+  starte(i, dauer, t0 = 0) { const f = this.f[i]; f.s.copy(f.p); f.yawS = f.yaw ?? 0; f.t = 0; f.d = dauer * (1 - t0); f.schwingt = true; this.letzter = i; this.seit = 0; }
   /** Schritte nach Abweichung vom idealen Stand (Stehen, Gehen, Torhüter). */
   nachAbweichung(dt, pos, yaw, vel, cb, sp, b, dauerG, nurAusloesen) {
     const dauer = dauerG ?? klemme(0.3 - sp * 0.032, 0.14, 0.3);
@@ -2681,7 +2709,7 @@ class AnimMaschine {
   }
   update(dt, e) {
     const tempo = Config.animation.tempo; this.t += dt * tempo;
-    const p = this.posen[this.name](e, this.t, this.param);
+    const p = this.posen[this.name](e, this.t, this.param); p.anim = this.name;
     if (this.blend < 1 && this.von) { this.blend = Math.min(1, this.blend + dt * tempo / Math.max(0.01, this.dauer)); mischePose(this.von, p, glatt(this.blend), p); }
     this.letzte = p; return p;
   }
@@ -2698,7 +2726,7 @@ const _annP = {};
 const POSEN_SCHUETZE = {
   bereit(e, t) {
     const P = basisPose(); P.hoehe = 0.9 + Math.sin(t * 2) * 0.004; P.pitch = 0.12; P.beuge = 0.34; P.twist = e.s * 0.15;
-    kelleAmBall(P, e, e.pushSeite ?? -e.s, 0.35); P.oben = [-e.s * 0.05, 0.84, 0.24]; return P;
+    kelleAmBall(P, e, e.pushSeite ?? -e.s, 0.35); P.oben = [-e.s * 0.05, 0.72, 0.04]; P.pitch += 0.18; P.hoehe -= 0.06; P.seit -= e.s * 0.12; return P;
   },
   dribbel(e, t) {
     const P = basisPose(), sp = e.speed, nv = e.neigV || 0, ns = e.neigS || 0, sv = Math.min(1, sp / 4.5);
@@ -2709,7 +2737,7 @@ const POSEN_SCHUETZE = {
     P.roll = klemme(-Math.atan2(ns, 9.81) * 0.85, -0.3, 0.3);
     // Zweikampf: abschirmen (Schulter zum Gegner), anlehnen (Schulter an Schulter), straucheln (wackeln, einknicken), Stocherstoß (tief, Blatt durch den Ball)
     if (e.schutzW > 0.02 && e.kontrolle) { P.twist += e.schutzSeite * 0.28 * e.schutzW; P.roll -= e.schutzSeite * 0.06 * e.schutzW; P.hoehe -= 0.03 * e.schutzW; P.beuge += 0.06 * e.schutzW; }
-    if (e.anlehnen) P.roll -= e.anlehnen.seite * 0.13 * e.anlehnen.w;
+    if (e.anlehnen) P.roll -= (e.anlehnen.seiteG ?? e.anlehnen.seite) * 0.13 * e.anlehnen.w;   // geglättete Seite: kein Kippen von einer Schulter auf die andere in einem Bild
     if (e.stolperT > 0) { const k = e.stolperT / 0.45; P.roll += Math.sin(e.stolperT * 26) * 0.1 * k; P.pitch += 0.12 * k; P.hoehe -= 0.05 * k; }
     P.twist = klemme(e.lokBall.x * 0.9, -0.5, 0.5) + e.s * 0.1; P.seit = -e.lokBall.x * 0.15;
     if (e.annahmeAktiv) {
@@ -2719,7 +2747,9 @@ const POSEN_SCHUETZE = {
       kelleAmBall(P, e, e.pushSeite, 0.35);
       P.kelle[1] += 0.085 * (1 - Math.min(1, Math.abs(e.pushSeite) * 1.25));   // beim Seitenwechsel über den Ball heben
     }
-    P.oben = [-e.s * 0.04 + e.lokBall.x * 0.32, 0.86, 0.22 + Math.min(0.08, sp * 0.015)];
+    // Floorball-Grundhaltung: Knie gebeugt, Oberkörper vor, Schulter der Blattseite tiefer, obere Hand am Körper – der Schläger liegt schräg (etwa 30°), nicht senkrecht
+    P.einhand = !e.kontrolle && !e.annahmeAktiv;
+    P.oben = [-e.s * 0.04 + e.lokBall.x * 0.32, 0.74, 0.02 + Math.min(0.08, sp * 0.015)]; P.pitch += 0.18; P.hoehe -= 0.06; P.seit -= e.s * 0.12;
     if (e.stossT > 0 && !e.kontrolle) { const k = Math.sin(Math.PI * klemme(1 - e.stossT / 0.28, 0, 1)); P.kelle[2] += 0.18 * k; P.kelle[0] += e.lokBall.x * 0.15 * k; P.hoehe -= 0.06 * k; P.beuge += 0.12 * k; P.oben[2] += 0.1 * k; }
     const w = e.annahmeW || 0;
     if (w > 0.01 && !e.kontrolle) {
@@ -2922,7 +2952,8 @@ class Schuetze {
   /** Gangdaten für den Schrittplaner: Spur wird im Sprint schmaler, beim Bremsen breiter mit Ausfallschritt. */
   gang() {
     const g = this._gang || (this._gang = {}), sp = this.speed, brems = klemme(-(this.neigV || 0) / 9, 0, 1) * Math.min(1, sp / 1.5);
-    g.breite = mix(0.115, 0.08, klemme((sp - 2) / 2.5, 0, 1)) + brems * 0.05; g.ausfall = brems * 0.22; g.brems = brems; g.reich = 0.46 * (this.fig.groesse || 1); g.kadenz = 1;
+    // Spurbreite: im Stand und beim Antreten schulterbreit (Grundstellung), ab Laufen enger, im Sprint fast auf einer Linie
+    g.breite = (sp < 2 ? mix(0.155, 0.115, klemme(sp / 2, 0, 1)) : mix(0.115, 0.08, klemme((sp - 2) / 2.5, 0, 1))) + brems * 0.05; g.ausfall = brems * 0.22; g.brems = brems; g.reich = 0.46 * (this.fig.groesse || 1); g.kadenz = 1;
     return g;
   }
   get annahmeAktiv() { return this.annahmeT >= 0 && this.kontrolle; }
@@ -2937,7 +2968,7 @@ class Schuetze {
     if (this.direkt && !['laden', 'schuss'].includes(this.zustand)) this.direkt = false;
     this.taeuschCD = Math.max(0, this.taeuschCD - dt);
     if (this.stolperT > 0) this.stolperT -= dt; if (this.stossT > 0) this.stossT -= dt;
-    if (this.anlehnen) { this.anlehnen.t -= dt; if (this.anlehnen.t <= 0) this.anlehnen.w = daempf(this.anlehnen.w, 0, 10, dt); if (this.anlehnen.w < 0.01) this.anlehnen = null; }
+    if (this.anlehnen) { const A = this.anlehnen; A.seiteG = daempf(A.seiteG ?? A.seite, A.seite, 9, dt); A.t -= dt; if (this.anlehnen.t <= 0) this.anlehnen.w = daempf(this.anlehnen.w, 0, 10, dt); if (this.anlehnen.w < 0.01) this.anlehnen = null; }
     const cfg = Config.schuetze, d = this.daten, maxV = cfg.dribbleTempo * (0.88 + d.technik / 100 * 0.24) * (0.8 + 0.2 * (this.energie ?? 1));   // müde = langsamer
     const wunsch = _n.set(0, 0, 0);
     let animName = this.zustand, animParam = null;
@@ -3076,7 +3107,13 @@ class Schuetze {
     const erwartet = !this.kontrolle && welt.match && this.erwarteBall(ball, dt);
     this.annahmeW = daempf(this.annahmeW, erwartet ? 1 : 0, erwartet ? 12 : 8, dt);
     if (!this.kontrolle && welt.match && (Math.hypot(this.lokBall.x, this.lokBall.z) > 1.3 || this.lokBall.z < 0.15 || ball.p.y > 0.5)) this.lokBall.set(this.s * 0.24, BALLD.r, 0.62);
-    if (this.direkt && !this.kontrolle && this.zustand === 'laden') this.lokBall.set(this.annahme.x, BALLD.r, this.annahme.z);   // ohne Ball: Schläger tief vor dem Körper; ist der Ball nah, stochert die Kelle danach
+    if (this.direkt && !this.kontrolle && this.zustand === 'laden') this.lokBall.set(this.annahme.x, BALLD.r, this.annahme.z);
+    // Ohne Ball folgt die Kelle ihrem Ziel (Ball in Reichweite oder Ruheposition) weich statt zu springen; mit Ball, bei Annahme und Direktschuss unverändert
+    if (!this.kontrolle && welt.match && !this.annahmeAktiv && !(this.direkt && this.zustand === 'laden')) {
+      if (!this.lokGlatt || this.lokGlattNeu) { this.lokGlatt = (this.lokGlatt || new V3()).copy(this.lokBall); this.lokGlattNeu = false; }
+      else this.lokGlatt.lerp(this.lokBall, 1 - Math.exp(-14 * dt));
+      this.lokBall.copy(this.lokGlatt);
+    } else this.lokGlattNeu = true;   // ohne Ball: Schläger tief vor dem Körper; ist der Ball nah, stochert die Kelle danach
     this.pushSeite = daempf(this.pushSeite, this.dribbelDir, this.finteT >= 0 ? 40 : 24, dt);
     // Animation
     // „neu“ startet eine Animation genau einmal neu (sonst begänne die Überblendung in jedem Schritt von vorn)
@@ -5822,7 +5859,7 @@ const Match = {
     const w = klemme((0.9 - d) / 0.3, 0, 1);
     for (const [e, sx, sz] of [[A, nx, nz], [B, -nx, -nz]]) {
       const q = e.dreh ? _m5[7].set(-sx, 0, -sz) : _m5[7].set(sx, 0, sz), cy = Math.cos(e.s.yaw), sy = Math.sin(e.s.yaw), lx = q.x * cy - q.z * sy;
-      e.s.anlehnen = { seite: lx >= 0 ? 1 : -1, w: Math.max(w, (e.s.anlehnen && e.s.anlehnen.w) || 0), t: 0.15 };
+      e.s.anlehnen = { seite: lx >= 0 ? 1 : -1, seiteG: e.s.anlehnen ? e.s.anlehnen.seiteG : undefined, w: Math.max(w, (e.s.anlehnen && e.s.anlehnen.w) || 0), t: 0.15 };
     }
   },
   drittelEnde() {

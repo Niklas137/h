@@ -728,6 +728,29 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
     pruef('Turnierstatistik nach dem Finale, Heimspiele je Team 1–2, keine Verlängerung in der Gruppe, Heimvorteil nur in der Saison', ag.turnier.f.length === 0 && ag.turnier.sieger && ag.turnier.heim === '11112222' && ag.turnier.heimTeams === 8 && ag.turnier.gruppeVerl === 0 && ag.turnier.ansicht && ag.heimvorteil.saison > 1.04 && Math.abs(ag.heimvorteil.neutral - 1) < 0.04, JSON.stringify({ turnier: ag.turnier, heimvorteil: ag.heimvorteil }));
   });
 
+  // 5v) Haltung und Bewegungsfluss: Stock schräg (nicht senkrecht), obere Hand tief, Hände auseinander, einhändig ohne Ball, keine Sprünge von Händen/Füßen/Kelle/Kopf, keine X-Beine
+  await abschnitt('5v) Haltung und Bewegungsfluss', async () => {
+    const hb = await p.evaluate(() => {
+      const F = window.__fps, S = F.Spiel, M = F.Match, L = F.TeamDB.liste, V3 = F.V3, Q = F.THREE.Quaternion, zufall = Math.random;
+      let s0 = 11; Math.random = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
+      S.starteSpiel5(L[0], L[1], null); S.pausiert = true;
+      const teile = ['handL', 'handR', 'fussL', 'fussR', 'kopf'], alt = new Map(), haltung = [], knie = []; const sp = { hand: 0, fuss: 0, kelle: 0, kopf: 0 }; let n = 0;
+      for (let k = 0; k < 120 * 40; k++) { S.schritt(1 / 120); if (M.phase !== 'spiel' && M.phase !== 'freischlag') { alt.clear(); continue; }
+        for (const e of M.ents) { const f = e.s.fig, mp = M.welt(e, new V3()), cur = { mp: mp.clone(), kelle: f.ferse.clone().sub(mp) }; for (const t of teile) cur[t] = f.j[t].getWorldPosition(new V3()).sub(mp);
+          const q = alt.get(e); if (q && q.mp.distanceTo(mp) < 0.15) { n++; for (const t of [...teile, 'kelle']) { const v = cur[t].distanceTo(q[t]) * 120, g = t.slice(0, 4) === 'hand' ? 'hand' : t.slice(0, 4) === 'fuss' ? 'fuss' : t;
+            if ((g === 'hand' && v > 40) || (g === 'fuss' && v > 40) || (g === 'kelle' && v > 45) || (g === 'kopf' && v > 25)) sp[g]++; } }
+          alt.set(e, cur);
+          if (k % 15 === 0 && M.phase === 'spiel' && !e.s.kontrolle) { const top = f.schaftTop, d = new V3().subVectors(top, f.ferse).normalize(), hl = f.j.handL.getWorldPosition(new V3()), hr = f.j.handR.getWorldPosition(new V3());
+            haltung.push({ wink: Math.acos(d.y) * 180 / Math.PI, topH: top.y, gap: Math.abs(new V3().subVectors(hl, f.ferse).dot(d) - new V3().subVectors(hr, f.ferse).dot(d)), ein: f.einhandW || 0 });
+            const qi = f.wurzel.getWorldQuaternion(new Q()).invert(); for (const [nn, sg] of [['L', 1], ['R', -1]]) { const h = f.j['huefte' + nn].getWorldPosition(new V3()).applyQuaternion(qi), kk = f.j['knie' + nn].getWorldPosition(new V3()).applyQuaternion(qi), fu = f.j['fuss' + nn].getWorldPosition(new V3()).applyQuaternion(qi), u = (kk.y - fu.y) / ((h.y - fu.y) || 1); knie.push((kk.x - (fu.x + (h.x - fu.x) * u)) * sg); } } } }
+      Math.random = zufall; S.leerlauf(); F.UI.hauptmenue();
+      const mw = (a, k) => a.reduce((s, x) => s + x[k], 0) / a.length, beid = haltung.filter(x => x.ein < 0.1);
+      return { n, sp, wink: +mw(haltung, 'wink').toFixed(1), topH: +mw(haltung, 'topH').toFixed(3), gap: +mw(beid, 'gap').toFixed(3), einhand: +(haltung.filter(x => x.ein > 0.5).length / haltung.length).toFixed(2), knieInnen: knie.filter(x => x < -0.02).length, knieN: knie.length };
+    });
+    pruef('Haltung ohne Ball: Stock schräg (≥ 26°), obere Hand tief (≤ 0,92 m), Hände beidhändig ≥ 17 cm auseinander, teils einhändig', hb.wink >= 26 && hb.topH <= 0.92 && hb.gap >= 0.17 && hb.einhand > 0.03 && hb.einhand < 0.5, JSON.stringify(hb));
+    pruef('Bewegungsfluss: keine Sprünge (Hände > 40 m/s; Füße > 40 m/s höchstens 2, vorher rund 30; Kelle > 45 m/s höchstens 3; Kopf > 25 m/s höchstens 2), keine X-Beine', hb.n > 10000 && hb.sp.hand === 0 && hb.sp.fuss <= 2 && hb.sp.kelle <= 3 && hb.sp.kopf <= 2 && hb.knieInnen === 0, JSON.stringify({ n: hb.n, sp: hb.sp, knieInnen: hb.knieInnen, knieN: hb.knieN }));
+  });
+
   // 6) Turnier: 8 Teams mit Gruppen, eigene Spiele als KI simuliert, bis zur Siegerehrung
   await abschnitt('6) Turnier', async () => {
   const tn = await p.evaluate(() => { const F = window.__fps, T = F.Turnier, L = F.TeamDB.liste.map(x => x.id); T.neu(L.slice(0, 8), L[0], true); let n = 0; let s; while ((s = T.naechstesSpiel()) && n < 200) { T.eintragen(s.id, T.simuliere(s.heim, s.gast, s.phase !== 'gruppe')); n++; } F.UI.turnierHub(); return { spiele: n, sieger: T.d.sieger, zustand: F.Spiel.zustand, beste: T.beste() }; });
