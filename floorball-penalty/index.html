@@ -1945,7 +1945,8 @@ function mimikMaskeGeometrie() {
 
 /** Modellierter Kopf (verformte Kugel): Kiefer, Kinn, Nase, Lippen, Brauenwulst, Augenhöhlen, Wangenknochen. frisur = Schale einer Frisur. */
 function kopfGeometrie(frisur) {
-  const g = new THREE.SphereGeometry(0.1, frisur ? 46 : 52, frisur ? 34 : 40);
+  const g = new THREE.SphereGeometry(0.1, frisur ? 46 : 104, frisur ? 34 : 84);   // Gesicht fein aufgelöst (rund 6 mm Raster vorn), damit Nase, Lippen und Augenhöhlen Form bekommen
+  if (frisur) g.rotateZ(Math.PI / 2);   // Pole der Haarschale seitlich auf Ohrhöhe (dort unter der Kopfhaut): kein sternförmiger Wirbel der Haartextur auf dem Scheitel
   const p = g.getAttribute('position'), v = new V3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i); const n = v.clone().normalize();
@@ -1954,11 +1955,15 @@ function kopfGeometrie(frisur) {
     if (n.y < 0) { const u = Math.pow(-n.y, 1.4); x *= 1 - 0.3 * u; if (n.z > 0) z += 0.014 * -n.y * n.z; if (n.z < 0) z *= 1 - 0.25 * u; } // Kiefer, Kinn
     if (!frisur && n.z > 0) {
       const G = (cx, cy, sx, sy) => Math.exp(-(((n.x - cx) / sx) ** 2 + ((n.y - cy) / sy) ** 2));
-      z += 0.023 * G(0, -0.06, 0.1, 0.17) + 0.006 * G(0, -0.13, 0.13, 0.05);                    // Nasenrücken und Nasenflügel
-      z += 0.008 * Math.exp(-(((n.y - 0.24) / 0.07) ** 2)) * n.z;                                 // Brauenwulst
-      z += 0.0045 * G(0, -0.41, 0.26, 0.055) - 0.0025 * G(0, -0.405, 0.2, 0.012);                // Lippen mit Mundspalte
-      z += 0.006 * G(0, -0.74, 0.22, 0.14) - 0.003 * G(0, -0.54, 0.18, 0.05);                    // Kinn, Kerbe unter der Lippe
-      for (const s of [-1, 1]) { z -= 0.0085 * G(s * 0.33, 0.12, 0.13, 0.09); x += s * 0.004 * G(s * 0.6, -0.05, 0.2, 0.15); }  // Augenhöhlen, Wangenknochen
+      // Nase: schmaler Rücken von der Nasenwurzel (zwischen den Augen) zur Spitze, steigt zur Spitze hin an; darunter fällt sie steil ab
+      const nasPr = klemme((0.13 - n.y) / 0.28, 0, 1), nasB = 0.045 + 0.05 * nasPr, nasUnten = n.y < -0.16 ? Math.exp(-(((n.y + 0.16) / 0.03) ** 2)) : 1;
+      z += 0.024 * (0.3 + 0.7 * nasPr * nasPr) * Math.exp(-((n.x / nasB) ** 2)) * nasUnten * (n.y < 0.2 ? 1 : Math.exp(-(((n.y - 0.2) / 0.05) ** 2)));
+      for (const s of [-1, 1]) z += 0.0075 * G(s * 0.085, -0.15, 0.045, 0.035);                    // Nasenflügel
+      z += 0.0075 * Math.exp(-(((n.y - 0.25) / 0.06) ** 2)) * n.z;                                // Brauenwulst
+      for (const s of [-1, 1]) { z -= 0.0105 * G(s * 0.31, 0.125, 0.14, 0.1); z += 0.0062 * G(s * 0.33, 0.112, 0.085, 0.05); z += 0.0045 * G(s * 0.47, -0.08, 0.15, 0.11); x += s * 0.004 * G(s * 0.62, -0.05, 0.2, 0.15); x -= s * 0.0035 * G(s * 0.84, 0.22, 0.14, 0.2); }  // Augenhöhlen mit vorgewölbtem Augapfel, Wangenknochen, Schläfen
+      z += 0.0022 * G(0, -0.3, 0.045, 0.06);                                                      // Philtrum (Rinne über der Oberlippe)
+      z += 0.0055 * G(0, -0.385, 0.2, 0.035) + 0.0058 * G(0, -0.445, 0.17, 0.04) - 0.0032 * G(0, -0.41, 0.21, 0.011);   // Ober-, Unterlippe, Mundspalte
+      z += 0.0075 * G(0, -0.74, 0.2, 0.12) - 0.0032 * G(0, -0.545, 0.16, 0.045);                  // Kinn, Kerbe unter der Lippe
     }
     if (frisur) {
       // weicher Übergang am Haaransatz: darunter liegt die Schale knapp unter der Kopfhaut
@@ -2161,7 +2166,7 @@ class Figur {
     // Trikot-Rumpf, locker geschnitten; der Saum hängt am Feder-Knochen und schwingt nach
     schlauch([[B - 0.13, 0.186, 0.142, 0, 1, 1.02], [B - 0.06, 0.179, 0.136], [B + 0.02, 0.169, 0.128], [W, 0.163, 0.122], [W + 0.08, 0.164, 0.123, 0.004], [R - 0.04, 0.171, 0.128, 0.008, 1.03, 1],
       [R + 0.04, 0.183, 0.133, 0.012, 1.06, 1], [R + 0.11, 0.193, 0.133, 0.01, 1.05, 1.03], [R + 0.17, 0.197, 0.126, 0, 1, 1.05], [R + 0.21, 0.183, 0.112, -0.005], [R + 0.24, 0.126, 0.09, -0.006], [H + 0.005, 0.068, 0.062], [H + 0.02, 0.061, 0.057]].map(r => [r[0], r[1] * d, r[2] * d, r[3] || 0, r[4] || 1, r[5] || 1]),
-      [[B - 0.13, { saum: 0.75, becken: 0.25 }], [B - 0.02, { saum: 0.35, becken: 0.65 }], [B + 0.03, { becken: 1 }], [W, { becken: 0.5, wirbel: 0.5 }], [W + 0.08, { wirbel: 1 }], [R, { wirbel: 0.5, brust: 0.5 }], [R + 0.08, { brust: 1 }], [R + 0.22, { brust: 1 }], [H + 0.02, { brust: 0.45, hals: 0.55 }]], 0, 0, 'trikot', 30, 0.9, [[B - 0.13, 0], [W, 0.02], [R - 0.04, 0.05], [R + 0.04, 0.09], [R + 0.11, 0.11], [R + 0.17, 0.12], [R + 0.21, 0.1], [R + 0.24, 0.05], [H + 0.02, 0.03]]);
+      [[B - 0.13, { saum: 0.75, becken: 0.25 }], [B - 0.02, { saum: 0.35, becken: 0.65 }], [B + 0.03, { becken: 1 }], [W, { becken: 0.5, wirbel: 0.5 }], [W + 0.08, { wirbel: 1 }], [R, { wirbel: 0.5, brust: 0.5 }], [R + 0.08, { brust: 1 }], [R + 0.22, { brust: 1 }], [H + 0.02, { brust: 0.45, hals: 0.55 }]], 0, 0, 'trikot', 44, 0.9, [[B - 0.13, 0], [W, 0.02], [R - 0.04, 0.05], [R + 0.04, 0.09], [R + 0.11, 0.11], [R + 0.17, 0.12], [R + 0.21, 0.1], [R + 0.24, 0.05], [H + 0.02, 0.03]]);
     // Hals
     schlauch([[H - 0.03, 0.068, 0.062], [H + 0.03, 0.055, 0.054, 0, 1, 1.06], [H + 0.08, 0.049, 0.05, 0.004], [H + 0.11, 0.045, 0.047, 0.008]], [[H - 0.03, { brust: 0.6, hals: 0.4 }], [H + 0.03, { hals: 1 }], [H + 0.07, { hals: 0.6, kopf: 0.4 }], [H + 0.11, { kopf: 1 }]], 0, 0, 'haut', 14, 1, [[H - 0.03, 0.12], [H + 0.03, 0.08], [H + 0.11, 0]]);
     // Hose: Becken und Hosenbeine
@@ -2186,8 +2191,8 @@ class Figur {
       }
       // Ärmel (Torhüter: lang und gepolstert bis zum Handgelenk)
       const aerm = gk ? [[HA + 0.03, 0.044, 0.042], [HA + 0.1, 0.05, 0.048], [E - 0.07, 0.057, 0.055], [E, 0.064, 0.062, 0, 1, 1.1], [E + 0.08, 0.066, 0.064], [S - 0.1, 0.072, 0.07], [S - 0.02, 0.075, 0.072], [S + 0.03, 0.054, 0.054], [S + 0.06, 0.02, 0.02]]
-        : [[S - 0.2, 0.067, 0.065], [S - 0.13, 0.07, 0.068], [S - 0.05, 0.074, 0.071], [S + 0.01, 0.069, 0.066], [S + 0.045, 0.048, 0.048], [S + 0.065, 0.02, 0.02]];
-      schlauch(aerm, [[HA + 0.02, { [el]: 0.7, [ha]: 0.3 }], [E - 0.04, { [el]: 1 }], [E, { [el]: 0.5, [sc]: 0.5 }], [E + 0.05, { [sc]: 1 }], [S - 0.03, { [sc]: 1 }], [S + 0.03, { [sc]: 0.6, brust: 0.4 }], [S + 0.065, { [sc]: 0.3, brust: 0.7 }]], sh, schZ, 'aermel', 18, 1, gk ? null : [[S - 0.2, 0.12], [S - 0.13, 0.13], [S - 0.05, 0.14], [S + 0.01, 0.12], [S + 0.045, 0.08], [S + 0.065, 0.03]]);
+        : [[S - 0.2, 0.067, 0.065], [S - 0.13, 0.07, 0.068], [S - 0.05, 0.074, 0.071], [S + 0.01, 0.069, 0.066], [S + 0.035, 0.055, 0.053], [S + 0.052, 0.032, 0.031], [S + 0.06, 0.0, 0.0]];   // oben zur Kuppe geschlossen (kein offenes Ende auf der Schulter)
+      schlauch(aerm, [[HA + 0.02, { [el]: 0.7, [ha]: 0.3 }], [E - 0.04, { [el]: 1 }], [E, { [el]: 0.5, [sc]: 0.5 }], [E + 0.05, { [sc]: 1 }], [S - 0.05, { [sc]: 1 }], [S + 0.01, { [sc]: 0.8, brust: 0.2 }], [S + 0.04, { [sc]: 0.55, brust: 0.45 }], [S + 0.06, { [sc]: 0.4, brust: 0.6 }]], sh, schZ, 'aermel', 32, 1, gk ? null : [[S - 0.2, 0.12], [S - 0.13, 0.13], [S - 0.05, 0.14], [S + 0.01, 0.12], [S + 0.045, 0.08], [S + 0.065, 0.03]]);
       if (!gk) schlauch([[HA - 0.005, 0.026, 0.022], [HA + 0.03, 0.028, 0.024], [HA + 0.09, 0.037, 0.033], [E - 0.08, 0.044, 0.041], [E - 0.025, 0.044, 0.042], [E, 0.042, 0.041], [E + 0.03, 0.045, 0.043], [E + 0.09, 0.052, 0.049], [S - 0.16, 0.054, 0.051]],
         [[HA - 0.005, { [el]: 0.5, [ha]: 0.5 }], [HA + 0.04, { [el]: 0.85, [ha]: 0.15 }], [HA + 0.08, { [el]: 1 }], [E - 0.04, { [el]: 1 }], [E, { [el]: 0.5, [sc]: 0.5 }], [E + 0.04, { [sc]: 1 }]], sh, schZ, 'armhaut', 16, 1, [[HA - 0.005, 0], [HA + 0.03, 0.02], [HA + 0.09, 0.07], [E - 0.08, 0.11], [E - 0.025, 0.07], [E, 0.03], [E + 0.03, 0.06], [E + 0.09, 0.13], [S - 0.16, 0.13]]);
     }
@@ -2438,6 +2443,12 @@ class Figur {
   /** Schläger aus Kellen-Kontaktpunkt + Schaft-Anker; die Hände umgreifen den Schaft (Arm-IK, Faust folgt der Schaftrichtung). */
   platziereSchlaeger(P, ik) {
     const w = this.wurzel, J = this.j;
+    // Kelle im Dribbeln/Bereitschaft höchstens 14 m/s relativ zum Körper (kein Sprung, wenn ein schneller Ball angenommen wird); Ausholen und Schuss bleiben frei
+    if (this._dt > 0 && this._dt < 0.1 && (P.anim === 'dribbel' || P.anim === 'bereit') && this.kelleAlt) {
+      const dx = P.kelle[0] - this.kelleAlt[0], dy = P.kelle[1] - this.kelleAlt[1], dz = P.kelle[2] - this.kelleAlt[2], d = Math.hypot(dx, dy, dz), mx = 14 * this._dt;
+      if (d > mx) { const k = mx / d; P.kelle = [this.kelleAlt[0] + dx * k, this.kelleAlt[1] + dy * k, this.kelleAlt[2] + dz * k]; }
+    }
+    this.kelleAlt = P.kelle.slice();
     const kontakt = _a.set(P.kelle[0], P.kelle[1], P.kelle[2]); w.localToWorld(kontakt);
     const b = this.kelleDir.set(P.kRicht[0], 0, P.kRicht[2]); if (b.lengthSq() < 1e-6) b.set(0, 0, 1); b.normalize().applyQuaternion(w.quaternion);
     // Kellenrichtung zeitlich glätten (kein Springen beim Wechsel Vorhand/Rückhand)
@@ -2541,7 +2552,7 @@ function zweiKnochenIK(j1, j2, ziel, pole, l1, l2) {
 class Schrittplaner {
   constructor() { this.br = 0; this.f = [{ p: new V3(), s: new V3(), z: new V3(), t: 0, d: 0.3, kt: 0, schwingt: false, seite: 1 }, { p: new V3(), s: new V3(), z: new V3(), t: 0, d: 0.3, kt: 0, schwingt: false, seite: -1 }]; this.bereit = false; this.letzter = 1; this.phase = 0; this.seit = 9; this.kontakt = 0.3; this.lauf = 0; this.hub = 0; this.dreh = 0; }
   ideal(out, pos, yaw, seite, b = 0.115) { return out.set(seite * b, 0, 0).applyAxisAngle(ACHSE_Y, yaw).add(pos).setY(0.08); }
-  setze(pos, yaw) { for (const f of this.f) { this.ideal(f.p, pos, yaw, f.seite); f.schwingt = false; f.kt = 9; f.yaw = yaw; } this.bereit = true; this.seit = 9; this.hub = 0; this.dreh = 0; }
+  setze(pos, yaw) { for (const f of this.f) { this.ideal(f.p, pos, yaw, f.seite); f.schwingt = false; f.kt = 9; f.yaw = yaw; f.pRel = null; } this.bereit = true; this.seit = 9; this.hub = 0; this.dreh = 0; }
   /** Fußneigung (positiv = Spitze nach unten) aus Stand- bzw. Schwungphase; nur im Laufrhythmus. */
   neigung(f) {
     const L = this.lauf; if (L < 0.01) return 0;
@@ -2583,8 +2594,11 @@ class Schrittplaner {
       const hoch = (0.05 + Math.min(0.13, sp * 0.028)) * (1 - br * 0.55) + LS * Math.min(0.08, Math.max(0, sp - 2.5) * 0.04);
       f.p.y = 0.08 + Math.sin(Math.PI * Math.pow(f.t, mix(1, 0.62, LS))) * hoch;
       f.yaw = winkelMix(f.yawS, yaw, glatt(f.t));
+      // Schwungfuß höchstens 14 m/s relativ zum Körper: kein Sprung, wenn Richtung oder Lauf/Gehen-Mischung schlagartig wechseln
+      if (f.pRel && dt > 0 && f.t < 1) { const dx = f.p.x - pos.x - f.pRel.x, dz = f.p.z - pos.z - f.pRel.z, d = Math.hypot(dx, dz), mx = 14 * dt; if (d > mx) { f.p.x -= dx * (1 - mx / d); f.p.z -= dz * (1 - mx / d); } }
       if (f.t >= 1) { f.schwingt = false; f.kt = 0; f.p.copy(f.z); f.yaw = yaw; if (cb && sp > 2.5) cb(sp); }
     }
+    for (const f of this.f) (f.pRel || (f.pRel = new V3())).set(f.p.x - pos.x, 0, f.p.z - pos.z);
     if (this.lauf > 0.5) {
       // Takt: der andere Fuß hebt ab, sobald die Schrittzeit um ist (Flugphase entsteht, wenn beide in der Luft sind)
       const andere = 1 - this.letzter, fa = this.f[andere], fl = this.f[this.letzter];
@@ -6709,7 +6723,7 @@ function start() {
   UI.hauptmenue();
   document.addEventListener('visibilitychange', () => { if (document.hidden && ['anlauf', 'aufstellung', 'match'].includes(Spiel.zustand) && !Spiel.pausiert) UI.pauseAuf(); });
   window.__PARCOURS = PARCOURS; window.__Parcours = Parcours;
-  window.__fps = { Regelwerk, Ligastat, Match, Saison, Karriere, zweiteReihe, Parcours, PARCOURS, loeseSchuss, simuliereBisX, V3, THREE, renderer, szene, kamera, halle, Bild, Spiel, Config, Regeltests, Turnier, TeamDB, ball, UI, Eingabe, Kam, HUD, Ton, presetAnwenden, PRESETS, cfgSet, TuningPanel, Einst, Shootout };
+  window.__fps = { kopfGeometrie, Regelwerk, Ligastat, Match, Saison, Karriere, zweiteReihe, Parcours, PARCOURS, loeseSchuss, simuliereBisX, V3, THREE, renderer, szene, kamera, halle, Bild, Spiel, Config, Regeltests, Turnier, TeamDB, ball, UI, Eingabe, Kam, HUD, Ton, presetAnwenden, PRESETS, cfgSet, TuningPanel, Einst, Shootout };
   requestAnimationFrame((t0) => { letzteZeit = t0; frame(t0); });
 }
 try { start(); }

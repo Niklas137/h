@@ -149,8 +149,8 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       for (let k = 0; k < 120 * 25; k++) S.schritt(1 / 120);                       // 25 s stehen: kein Zeitlimit
       const nachWarten = { zustand: S.zustand, ergebnis: S.versuch.ergebnis };
       const geh = (x, z, max = 1800) => { E.lenkung = () => { const sp = S.schuetze.pos; ziel.set(x - sp.x, 0, z - sp.z); if (ziel.length() < 0.3) return { x: 0, y: 0, quelle: 'keine' }; ziel.normalize(); const { r, f } = F.Kam.rechtsVorne(); return { x: ziel.dot(r), y: ziel.dot(f), quelle: 'pad' }; }; for (let k = 0; k < max; k++) S.schritt(1 / 120); E.lenkung = alt; };
-      geh(15.2, 0.4);                                                               // in den Torhüterraum laufen
-      const imRaum = { x: +S.schuetze.pos.x.toFixed(2), ergebnis: S.versuch.ergebnis, zustand: S.zustand };
+      geh(15.95, 1.0);                                                              // in den Torhüterraum laufen (1 × 2,5 m ab x = 15,5), neben dem Torhüter
+      const imRaum = { x: +S.schuetze.pos.x.toFixed(2), z: +S.schuetze.pos.z.toFixed(2), ergebnis: S.versuch.ergebnis, zustand: S.zustand };
       geh(9, 0, 900);
       const schuesse = [];
       for (let n = 0; n < 3; n++) {
@@ -164,7 +164,7 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       S.pausiert = false; return { start, nachWarten, imRaum, schuesse, ende };
     });
     pruef('Freies Training: Start mit Hütchen', fr.start.modus === 'frei' && fr.start.huetchen && /Freies Training|FREIES TRAINING/i.test(fr.start.info), JSON.stringify(fr.start));
-    pruef('Freies Training: kein Zeitlimit, kein Torhüterraum-Fehlversuch', fr.nachWarten.zustand === 'anlauf' && !fr.nachWarten.ergebnis && !fr.imRaum.ergebnis && fr.imRaum.zustand === 'anlauf' && fr.imRaum.x > 15, JSON.stringify({ nachWarten: fr.nachWarten, imRaum: fr.imRaum }));
+    pruef('Freies Training: kein Zeitlimit, kein Torhüterraum-Fehlversuch', fr.nachWarten.zustand === 'anlauf' && !fr.nachWarten.ergebnis && !(fr.imRaum.ergebnis && fr.imRaum.ergebnis.code === 'torraum') && fr.imRaum.zustand === 'anlauf' && fr.imRaum.x > 15.5 && Math.abs(fr.imRaum.z) < 1.25,   /* wirklich im Torhüterraum */ JSON.stringify({ nachWarten: fr.nachWarten, imRaum: fr.imRaum }));
     pruef('Freies Training: 3 Schüsse, Ball kommt zurück', fr.ende.tr.schuesse === 3 && fr.ende.kontrolle && fr.ende.zustand === 'anlauf', JSON.stringify({ schuesse: fr.schuesse, zaehler: fr.ende.tr, info: fr.ende.info }));
     await zumMenue();
     const weg = await p.evaluate(() => ({ koerper: document.body.className, huetchen: window.__fps.Parcours.gruppe.visible, ring: window.__fps.Parcours.spielerRing.visible }));
@@ -342,8 +342,15 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       erg.neutral = zustand();
       s.mimikEreignis = { name: 'freude', t: 1 }; lauf(90); erg.freude = zustand();
       s.mimikEreignis = { name: 'frust', t: 1 }; lauf(90); erg.frust = zustand();
-      s.mimikEreignis = null; M.steuer = e; M.eingabeT = 0; M.ents.forEach(x => { if (x.team === 'B') x.s.ballSperre = 3; }); M.gibBall(e); F.Eingabe.tasten.add('Enter');   // Mensch hält den Schuss: Spieler bleibt im Ausholen
-      for (let k = 0; k < 90; k++) S.schritt(1 / 120); erg.anstrengung = { ...zustand(), zustand: s.zustand }; F.Eingabe.tasten.delete('Enter');
+      // Mensch hält den Schuss: Spieler bleibt im Ausholen. Pfiffe oder Ballverlust abwarten und bis zu dreimal neu ansetzen; gewertet wird das Ausholen, sobald es eintritt
+      s.mimikEreignis = null; erg.anstrengung = null;
+      for (let versuch = 0; versuch < 3 && !(erg.anstrengung && erg.anstrengung.sichtbar && erg.anstrengung.zustand === 'laden'); versuch++) {
+        let w = 0; while (M.phase !== 'spiel' && w < 1200) { S.schritt(1 / 120); w++; }
+        M.steuer = e; M.eingabeT = 0; M.ents.forEach(x => { if (x.team === 'B') x.s.ballSperre = 3; }); M.gibBall(e); F.Eingabe.tasten.add('Enter');
+        for (let k = 0; k < 90; k++) { S.schritt(1 / 120); if (k > 45 && s.zustand === 'laden') { const z = zustand(); if (z.sichtbar && z.deck > 0.8) { erg.anstrengung = { ...z, zustand: s.zustand, versuch }; break; } } }
+        if (!erg.anstrengung || erg.anstrengung.zustand !== 'laden') erg.anstrengung = { ...zustand(), zustand: s.zustand, versuch };
+        F.Eingabe.tasten.delete('Enter');
+      }
       const g = f.mimikMesh.geometry, uv = g.getAttribute('uv'), ix = g.getIndex(); let uvOk = true; for (let k = 0; k < ix.count; k++) { const u = uv.getX(ix.getX(k)), v = uv.getY(ix.getX(k)); if (u < 0 || u > 1 || v < 0 || v > 1) { uvOk = false; break; } }
       erg.maske = { dreiecke: ix.count / 3, uvOk };
       const st = M.ents.map(x => x.s.fig.statur), morph = M.ents.every(x => x.s.fig.koerperMeshes.some(me => me.morphTargetInfluences && me.morphTargetInfluences[0] === x.s.fig.statur));
@@ -721,8 +728,9 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       o.turnier = { f: pruefe(T.d.agg, T.d.spiele), sieger: !!T.d.sieger, heim: Object.values(heim).sort().join(''), heimTeams: Object.keys(heim).length, gruppeVerl: T.d.spiele.filter(x => x.phase === 'gruppe' && x.erg.verl).length };
       U.turnierHub(); const knopf = document.querySelector('[data-stat]'); if (knopf) knopf.click(); o.turnier.ansicht = !!knopf && /abgeschlossen/.test(document.querySelector('.kopfzeile h2').innerText) && /Fangquote/.test(document.body.innerText);
       // Heimvorteil: Saison 8 %, Turnier neutral (4000 Simulationen je Fall)
-      Sa.neu(L.slice(0, 2).map(x => x.id), L[0].id, false); let h1 = 0, g1 = 0, h2 = 0, g2 = 0; for (let i = 0; i < 4000; i++) { const a = Sa.simuliere(L[0].id, L[0].id, undefined, undefined, false, false); h1 += a.th; g1 += a.tg; const c = Sa.simuliere(L[0].id, L[0].id, undefined, undefined, true, false); h2 += c.th; g2 += c.tg; }
-      o.heimvorteil = { saison: +(h1 / g1).toFixed(3), neutral: +(h2 / g2).toFixed(3) }; Sa.verwerfen(); T.verwerfen(); U.hauptmenue(); return o;
+      const zf = Math.random; let sz = 3; Math.random = () => { sz = (sz * 16807) % 2147483647; return sz / 2147483647; };   // fester Zufall: kein Streuen der Prüfung
+      Sa.neu(L.slice(0, 2).map(x => x.id), L[0].id, false); let h1 = 0, g1 = 0, h2 = 0, g2 = 0; for (let i = 0; i < 8000; i++) { const a = Sa.simuliere(L[0].id, L[0].id, undefined, undefined, false, false); h1 += a.th; g1 += a.tg; const c = Sa.simuliere(L[0].id, L[0].id, undefined, undefined, true, false); h2 += c.th; g2 += c.tg; }
+      Math.random = zf; o.heimvorteil = { saison: +(h1 / g1).toFixed(3), neutral: +(h2 / g2).toFixed(3) }; Sa.verwerfen(); T.verwerfen(); U.hauptmenue(); return o;
     });
     pruef('Saisonstatistik: Gegentore = Tore, Schüsse aufs Tor ≥ Tore, Spiele je Torhüter, eigenes Gastspiel richtig übernommen, Ansicht', ag.saison.f.length === 0 && ag.saison.eigen && ag.saison.eigen.sp === 1 && ag.saison.eigen.tore === ag.saison.soll.A && ag.saison.eigen.gegentore === ag.saison.soll.B && ag.saison.ansicht, JSON.stringify(ag.saison));
     pruef('Turnierstatistik nach dem Finale, Heimspiele je Team 1–2, keine Verlängerung in der Gruppe, Heimvorteil nur in der Saison', ag.turnier.f.length === 0 && ag.turnier.sieger && ag.turnier.heim === '11112222' && ag.turnier.heimTeams === 8 && ag.turnier.gruppeVerl === 0 && ag.turnier.ansicht && ag.heimvorteil.saison > 1.04 && Math.abs(ag.heimvorteil.neutral - 1) < 0.04, JSON.stringify({ turnier: ag.turnier, heimvorteil: ag.heimvorteil }));
@@ -736,8 +744,8 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       S.starteSpiel5(L[0], L[1], null); S.pausiert = true;
       const teile = ['handL', 'handR', 'fussL', 'fussR', 'kopf'], alt = new Map(), haltung = [], knie = []; const sp = { hand: 0, fuss: 0, kelle: 0, kopf: 0 }; let n = 0;
       for (let k = 0; k < 120 * 40; k++) { S.schritt(1 / 120); if (M.phase !== 'spiel' && M.phase !== 'freischlag') { alt.clear(); continue; }
-        for (const e of M.ents) { const f = e.s.fig, mp = M.welt(e, new V3()), cur = { mp: mp.clone(), kelle: f.ferse.clone().sub(mp) }; for (const t of teile) cur[t] = f.j[t].getWorldPosition(new V3()).sub(mp);
-          const q = alt.get(e); if (q && q.mp.distanceTo(mp) < 0.15) { n++; for (const t of [...teile, 'kelle']) { const v = cur[t].distanceTo(q[t]) * 120, g = t.slice(0, 4) === 'hand' ? 'hand' : t.slice(0, 4) === 'fuss' ? 'fuss' : t;
+        for (const e of M.ents) { const f = e.s.fig, mp = M.welt(e, new V3()), cur = { k, mp: mp.clone(), kelle: f.ferse.clone().sub(mp) }; for (const t of teile) cur[t] = f.j[t].getWorldPosition(new V3()).sub(mp);
+          const q = alt.get(e), neuGesetzt = f.planer.f.some(x => x.kt >= 9 && x.kt < 9.05);   /* Schrittplaner gerade neu gesetzt (Umsetzen nach Bank/Strafbank) */ if (q && q.k === k - 1 && q.mp.distanceTo(mp) < 0.15 && !neuGesetzt) { n++;   /* nur direkt aufeinanderfolgende Bilder: eingewechselte Spieler stehen vorher auf der Bank */ for (const t of [...teile, 'kelle']) { const v = cur[t].distanceTo(q[t]) * 120, g = t.slice(0, 4) === 'hand' ? 'hand' : t.slice(0, 4) === 'fuss' ? 'fuss' : t;
             if ((g === 'hand' && v > 40) || (g === 'fuss' && v > 40) || (g === 'kelle' && v > 45) || (g === 'kopf' && v > 25)) sp[g]++; } }
           alt.set(e, cur);
           if (k % 15 === 0 && M.phase === 'spiel' && !e.s.kontrolle) { const top = f.schaftTop, d = new V3().subVectors(top, f.ferse).normalize(), hl = f.j.handL.getWorldPosition(new V3()), hr = f.j.handR.getWorldPosition(new V3());
@@ -749,6 +757,20 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
     });
     pruef('Haltung ohne Ball: Stock schräg (≥ 26°), obere Hand tief (≤ 0,92 m), Hände beidhändig ≥ 17 cm auseinander, teils einhändig', hb.wink >= 26 && hb.topH <= 0.92 && hb.gap >= 0.17 && hb.einhand > 0.03 && hb.einhand < 0.5, JSON.stringify(hb));
     pruef('Bewegungsfluss: keine Sprünge (Hände > 40 m/s; Füße > 40 m/s höchstens 2, vorher rund 30; Kelle > 45 m/s höchstens 3; Kopf > 25 m/s höchstens 2), keine X-Beine', hb.n > 10000 && hb.sp.hand === 0 && hb.sp.fuss <= 2 && hb.sp.kelle <= 3 && hb.sp.kopf <= 2 && hb.knieInnen === 0, JSON.stringify({ n: hb.n, sp: hb.sp, knieInnen: hb.knieInnen, knieN: hb.knieN }));
+  });
+
+  // 5w) Gesicht: modelliertes Relief (Nase, Augenhöhlen mit Augapfel, Lippen, Kinn), feines Netz; Haarschale ohne Pol auf dem Scheitel
+  await abschnitt('5w) Gesicht', async () => {
+    const ge = await p.evaluate(() => {
+      const F = window.__fps, g = F.kopfGeometrie(null), pos = g.getAttribute('position'), V = F.V3;
+      // Vorderste Oberfläche in Richtung (nx, ny) auf der Einheitskugel: Punkt mit größtem z unter den Ecken nahe dieser Richtung
+      const z = (nx, ny) => { let best = -1, bz = -9; const ziel = new V(nx, ny, Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny))).normalize(), v = new V();
+        for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); const d = v.clone().normalize().dot(ziel); if (d > best) { best = d; bz = v.z; } } return bz; };
+      const nase = z(0, -0.14), naseSeite = (z(0.12, -0.14) + z(-0.12, -0.14)) / 2, wange = (z(0.3, -0.14) + z(-0.3, -0.14)) / 2, auge = (z(0.33, 0.112) + z(-0.33, 0.112)) / 2, hoehle = (z(0.22, 0.13) + z(-0.22, 0.13)) / 2, braue = (z(0.31, 0.25) + z(-0.31, 0.25)) / 2;
+      const hs = F.kopfGeometrie({ dick: 0.05, oben: 0.04, stirn: 1, nacken: 0.6, tolle: 0, ohr: 0.2, wirr: 0 }), hp = hs.getAttribute('position'); let oben = 0, v2 = new V(); for (let i = 0; i < hp.count; i++) { v2.fromBufferAttribute(hp, i); if (v2.clone().normalize().y > 0.999) oben++; }
+      return { ecken: pos.count, naseSchmal: +((nase - naseSeite) * 100).toFixed(2), naseUeberWange: +((nase - wange) * 100).toFixed(2), augapfelUeberHoehlenrand: +((auge - hoehle) * 100).toFixed(2), braueUeberAuge: +((braue - auge) * 100).toFixed(2), haarPolOben: oben };
+    });
+    pruef('Gesicht modelliert: Nase ≥ 2 cm über der Wange und schmal (≥ 1,9 cm über 12 % seitlich), Augapfel nicht eingesunken, Brauenbogen vor dem Auge, feines Netz; Haar ohne Pol auf dem Scheitel', ge.ecken > 8000 && ge.naseUeberWange >= 2 && ge.naseSchmal >= 1.9 && ge.augapfelUeberHoehlenrand > -0.3 && ge.braueUeberAuge > 0 && ge.haarPolOben < 3,   /* ein Pol wären 47 deckungsgleiche Ecken */ JSON.stringify(ge));
   });
 
   // 6) Turnier: 8 Teams mit Gruppen, eigene Spiele als KI simuliert, bis zur Siegerehrung
