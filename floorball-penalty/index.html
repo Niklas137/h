@@ -1336,56 +1336,82 @@ const FAN_HOSE = ['#1f2937', '#2b3a55', '#3b3b3b', '#4a5568', '#5c4a3a', '#1b1b1
 const HAUT_TOENE = ['#f1c9a5', '#e6b48c', '#d49a70', '#b97f56', '#8d5a3a', '#6b4429', '#f5d6bd'];
 const HAAR_TOENE = ['#231711', '#3e2a1c', '#6b4a2b', '#a47c4a', '#0f0f0f', '#d1b784', '#8b8b8b', '#a5422a'];
 /**
- * Zuschauer: eine sitzende Person als Geometrie, tausendfach instanziert (ein Draw Call).
- * Farben je Körperteil und alle Bewegungen (Aufstehen, Springen, Arme hoch, Klatschen, Vorbeugen) laufen im Shader.
+ * Zuschauer: eine sitzende Person als Geometrie, tausendfach instanziert (ein Draw Call, indizierte Geometrie).
+ * Farben je Körperteil, Gesicht (im Fragment-Shader gemalt), Frisur, Mütze, Fahne und alle Bewegungen
+ * (Kopf folgt dem Ball, Aufstehen, Springen, Arme hoch, Fahne schwenken, Klatschen, Vorbeugen) laufen im Shader.
  */
 function zuschauerMesh(sitze) {
   const teile = [];
   const teil = (geo, teilNr, gelenk, x, y, z, rx = 0, sx = 1, sy = 1, sz = 1) => {
-    geo = geo.index ? geo.toNonIndexed() : geo; geo.scale(sx, sy, sz); if (rx) geo.rotateX(rx); geo.translate(x, y, z);
+    geo.scale(sx, sy, sz); if (rx) geo.rotateX(rx); geo.translate(x, y, z);
     const n = geo.getAttribute('position').count, tg = new Float32Array(n * 2); for (let i = 0; i < n; i++) { tg[i * 2] = teilNr; tg[i * 2 + 1] = gelenk; }
     geo.setAttribute('aTG', new THREE.Float32BufferAttribute(tg, 2)); teile.push(geo);
   };
-  // Teil: 0 Oberteil, 1 Hose, 2 Haut, 3 Haar, 4 Unterarm (Ärmel oder Haut), 5 Schal – Gelenk: 0 Unterschenkel, 1 Oberschenkel, 2 Oberkörper, 3/4 linker Ober-/Unterarm, 5/6 rechter
-  teil(new THREE.CylinderGeometry(0.175, 0.145, 0.5, 8, 1), 0, 2, 0, 0.31, -0.02, 0, 1, 1, 0.6);          // Rumpf
-  teil(new THREE.CylinderGeometry(0.046, 0.05, 0.09, 6, 1, true), 2, 2, 0, 0.6, 0);                         // Hals
-  teil(new THREE.SphereGeometry(0.1, 7, 5), 2, 2, 0, 0.745, 0.01, 0, 0.85, 1.08, 0.95);                      // Kopf
-  teil(new THREE.SphereGeometry(0.106, 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.5), 3, 2, 0, 0.757, -0.006, -0.25, 0.87, 1.1, 1.0); // Haare
-  teil(new THREE.TorusGeometry(0.072, 0.03, 4, 7), 5, 2, 0, 0.565, 0, Math.PI / 2, 1, 1, 1);                 // Schal um den Hals
-  teil(new THREE.BoxGeometry(0.075, 0.2, 0.025), 5, 2, 0.06, 0.44, 0.108);                                   // Schalende
+  const S3 = THREE.SphereGeometry, K3 = THREE.CapsuleGeometry;
+  // Teil: 0 Oberteil, 1 Hose, 2 Haut, 3 Haar kurz, 4 Unterarm (Ärmel oder Haut), 5 Schal, 6 Mütze, 7 Schuhe, 8 Haar lang, 9 Fahnentuch, 10 Fahnenstock
+  // Gelenk: 0 Unterschenkel, 1 Oberschenkel, 2 Oberkörper, 3/4 linker Ober-/Unterarm, 5/6 rechter, 7 Kopf
+  const rumpf = new THREE.LatheGeometry([[0, 0.05], [0.15, 0.06], [0.162, 0.15], [0.152, 0.27], [0.166, 0.4], [0.176, 0.49], [0.148, 0.555], [0.072, 0.598], [0, 0.604]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
+  teil(rumpf, 0, 2, 0, 0, -0.02, 0, 1, 1, 0.6);                                                                   // Rumpf mit Schultern
+  teil(new THREE.CylinderGeometry(0.044, 0.05, 0.1, 6, 1, true), 2, 7, 0, 0.62, 0);                            // Hals
+  teil(new S3(0.1, 10, 7), 2, 7, 0, 0.745, 0.01, 0, 0.84, 1.06, 0.94);                                          // Kopf
+  teil(new S3(0.019, 4, 3), 2, 7, 0, 0.735, 0.1, 0, 0.75, 1.15, 1);                                             // Nase
+  for (const s of [1, -1]) teil(new S3(0.022, 4, 3), 2, 7, s * 0.083, 0.745, 0.004, 0, 0.45, 1, 0.75);          // Ohren
+  teil(new S3(0.111, 12, 4, 0, Math.PI * 2, 0, Math.PI * 0.5), 3, 7, 0, 0.755, -0.008, -0.25, 0.88, 1.08, 1.0);  // Haare kurz
+  teil(new THREE.CylinderGeometry(0.096, 0.108, 0.2, 8, 1, true, Math.PI / 2, Math.PI), 8, 7, 0, 0.68, -0.012, 0, 1, 1, 0.95); // Haare lang (hinten)
+  for (const s of [1, -1]) teil(new K3(0.034, 0.12, 1, 5), 8, 7, s * 0.079, 0.69, 0.012, 0, 0.75, 1, 1.5);       // Haare lang (seitlich am Gesicht)
+  teil(new S3(0.113, 12, 3, 0, Math.PI * 2, 0, Math.PI * 0.46), 6, 7, 0, 0.768, -0.004, -0.14, 0.9, 1.02, 1.0); // Wollmütze
+  teil(new S3(0.03, 5, 3), 6, 7, 0, 0.888, -0.022);                                                             // Bommel
+  teil(new THREE.TorusGeometry(0.072, 0.03, 4, 7), 5, 2, 0, 0.565, 0, Math.PI / 2, 1, 1, 1);                     // Schal um den Hals
+  teil(new THREE.BoxGeometry(0.075, 0.2, 0.025), 5, 2, 0.06, 0.44, 0.108);                                       // Schalende
   for (const s of [1, -1]) {
     const o = s > 0 ? 3 : 5;
-    teil(new THREE.CapsuleGeometry(0.05, 0.2, 1, 5), 0, o, s * 0.21, 0.4, -0.01);                            // Oberarm
-    teil(new THREE.CapsuleGeometry(0.042, 0.2, 1, 5), 4, o + 1, s * 0.19, 0.238, 0.135, 1.42);               // Unterarm (liegt auf dem Schoß)
-    teil(new THREE.SphereGeometry(0.045, 5, 3), 2, o + 1, s * 0.17, 0.215, 0.275);                           // Hand
-    teil(new THREE.BoxGeometry(0.13, 0.12, 0.44), 1, 1, s * 0.095, 0.07, 0.2);                               // Oberschenkel
-    teil(new THREE.BoxGeometry(0.11, 0.43, 0.12), 1, 0, s * 0.095, -0.145, 0.4);                             // Unterschenkel
+    teil(new K3(0.054, 0.19, 1, 6), 0, o, s * 0.205, 0.405, -0.01);                                              // Oberarm
+    teil(new K3(0.043, 0.2, 1, 6), 4, o + 1, s * 0.19, 0.238, 0.135, 1.42);                                      // Unterarm (liegt auf dem Schoß)
+    teil(new S3(0.046, 5, 4), 2, o + 1, s * 0.17, 0.215, 0.285, 0, 0.8, 0.7, 1.15);                               // Hand
+    teil(new K3(0.068, 0.34, 1, 6), 1, 1, s * 0.095, 0.07, 0.2, Math.PI / 2, 0.95, 1, 0.85);                     // Oberschenkel
+    teil(new K3(0.054, 0.33, 1, 6), 1, 0, s * 0.095, -0.16, 0.41);                                                // Unterschenkel
+    teil(new THREE.BoxGeometry(0.1, 0.075, 0.23), 7, 0, s * 0.095, -0.37, 0.45);                                  // Schuh
   }
-  const geo = new THREE.BufferGeometry();
+  teil(new THREE.CylinderGeometry(0.008, 0.008, 0.78, 4, 1, true), 10, 6, -0.17, 0.215, 0.62, Math.PI / 2);     // Fahnenstock in der rechten Hand
+  teil(new THREE.PlaneGeometry(0.44, 0.3, 6, 1), 9, 6, -0.4, 0.215, 0.86, Math.PI / 2);                           // Fahnentuch (Rückseite zeigt im Ruhezustand nach oben)
+  const geo = new THREE.BufferGeometry(), idx = []; let off = 0;
   for (const [k, n] of [['position', 3], ['normal', 3], ['aTG', 2]]) { const arr = []; for (const t of teile) { const a = t.getAttribute(k); for (let i = 0; i < a.count * n; i++) arr.push(a.array[i]); } geo.setAttribute(k, new THREE.Float32BufferAttribute(arr, n)); }
+  for (const t of teile) { const c = t.getAttribute('position').count; if (t.index) for (const i of t.index.array) idx.push(i + off); else for (let i = 0; i < c; i++) idx.push(i + off); off += c; }
+  geo.setIndex(idx);
   const n = sitze.length;
-  const uni = { uZeit: { value: 0 }, uJubel: { value: new V3() }, uSpannung: { value: 0 }, uKlatsch: { value: 0 } };
+  const uni = { uZeit: { value: 0 }, uJubel: { value: new V3() }, uSpannung: { value: 0 }, uKlatsch: { value: 0 }, uBall: { value: new V3(0, 0.3, 0) }, uBallTraege: { value: new V3(0, 0.3, 0) } };
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
-    sh.vertexShader = `uniform float uZeit; uniform vec3 uJubel; uniform float uSpannung; uniform float uKlatsch;
-      attribute vec2 aTG; attribute vec4 aAnim; attribute vec3 aHemd; attribute vec3 aHose; attribute vec3 aHaut; attribute vec3 aHaar; attribute vec3 aAerm; attribute vec3 aSchal;
-      varying vec3 vFanFarbe;
+    sh.vertexShader = `uniform float uZeit; uniform vec3 uJubel; uniform float uSpannung; uniform float uKlatsch; uniform vec3 uBall; uniform vec3 uBallTraege;
+      attribute vec2 aTG; attribute vec4 aAnim; attribute vec4 aStil; attribute vec3 aHemd; attribute vec3 aHose; attribute vec3 aHaut; attribute vec3 aHaar; attribute vec3 aSchal; attribute vec3 aZub;
+      varying vec3 vFanFarbe; varying vec3 vFanLok; varying vec3 vFanHaar; varying float vFanTeil; varying float vFanJ;
       vec2 fanDreh(vec2 p, float w) { float c = cos(w), s = sin(w); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
-      /* p, n in Sitz-Koordinaten (Sitzfläche y = 0, Blick +z). aAnim = (Phase, Frequenz, Eifer, Lager: 0 neutral, 1 Team A, 2 Team B) */
+      float fanBit(float v, float k) { return mod(floor(v / k), 2.0); }
+      /* p, n in Sitz-Koordinaten (Sitzfläche y = 0, Blick +z). aAnim = (Phase, Frequenz, Eifer, Lager: 0 neutral, 1 Team A, 2 Team B)
+         aStil = (Frisur: 0 kurz, 1 lang, 2 ohne; Bits: 1 Mütze, 2 Fahne, 4 kurze Ärmel; Schulterbreite; frei) */
       void fanAnim(inout vec3 p, inout vec3 n) {
-        float gel = aTG.y, ph = aAnim.x, eifer = aAnim.z;
+        float gel = aTG.y, teil = aTG.x, ph = aAnim.x, eifer = aAnim.z;
         float jub = aAnim.w < 0.5 ? uJubel.z : (aAnim.w < 1.5 ? uJubel.x : uJubel.y);
         float j = clamp(jub * (0.3 + eifer), 0.0, 1.0);
         float steh = smoothstep(0.2, 0.75, j), welle = sin(uZeit * aAnim.y + ph);
         float a = steh * 1.4, sprung = steh * max(0.0, welle) * 0.16;
-        if (aTG.x > 4.5 && aSchal.r < 0.0) { p = vec3(0.0); return; }             // kein Schal
+        vFanJ = j;
+        // Ausstattung ein- oder ausblenden (auf einen Punkt zusammenfallen lassen)
+        if ((teil > 4.5 && teil < 5.5 && aSchal.r < 0.0) || (teil > 5.5 && teil < 6.5 && fanBit(aStil.y, 1.0) < 0.5)
+          || (teil > 2.5 && teil < 3.5 && aStil.x > 1.5) || (teil > 7.5 && teil < 8.5 && (aStil.x < 0.5 || aStil.x > 1.5))) { p = vec3(0.0); return; }
+        if (teil > 8.5) {                                                          // Fahne: nur im Stehen, wächst aus der Hand
+          float f = steh * fanBit(aStil.y, 2.0); if (f < 0.03) { p = vec3(0.0); return; }
+          vec3 hand = vec3(-0.17, 0.215, 0.285);
+          if (teil < 9.5) { float d = clamp((-0.17 - p.x) / 0.44, 0.0, 1.0); p.y += sin(uZeit * 7.0 + ph + d * 4.0) * 0.07 * d; }
+          p = hand + (p - hand) * f;
+        }
         if (gel < 0.5) { p.y += sprung; return; }
         if (gel < 1.5) {                                                           // Oberschenkel dreht um das Knie
           vec2 q = fanDreh(vec2(p.z - 0.42, p.y - 0.07), -a); p.z = 0.42 + q.x; p.y = 0.07 + q.y + sprung;
           vec2 m = fanDreh(vec2(n.z, n.y), -a); n.z = m.x; n.y = m.y; return;
         }
-        if (gel > 2.5) {
+        if (gel > 2.5 && gel < 6.5) {
           float seite = gel < 4.5 ? 1.0 : -1.0;
           vec3 sch = vec3(seite * 0.21, 0.54, -0.01), ell = vec3(seite * 0.21, 0.26, 0.0);
           float kl = uKlatsch * (1.0 - steh) * (0.4 + 0.6 * eifer);
@@ -1404,6 +1430,20 @@ function zuschauerMesh(sitze) {
           float wink = j * (seite * 0.28 + 0.22 * sin(uZeit * aAnim.y * 0.5 + ph * 1.7));
           vec2 w2 = fanDreh(vec2(p.x - sch.x, p.y - sch.y), -wink); p.x = sch.x + w2.x; p.y = sch.y + w2.y;
         }
+        // Blick zum Ball: eifrige Fans folgen schnell, ruhige träge; im Jubel eher nach vorn
+        vec3 ziel = mix(uBallTraege, uBall, eifer);
+        vec3 d = transpose(mat3(instanceMatrix)) * (ziel - instanceMatrix[3].xyz);
+        float folg = (1.0 - steh * 0.7);
+        float yaw = (atan(d.x, d.z) + 0.12 * sin(uZeit * 0.37 + ph * 3.1) + (1.0 - eifer) * 0.45 * sin(uZeit * 0.11 + ph)) * folg;
+        float pitch = clamp(atan(d.y + 0.7, length(d.xz)) * 0.6, -0.45, 0.15) * folg;
+        if (gel > 6.5) {                                                           // Kopf dreht um den Hals
+          vec2 q = fanDreh(vec2(p.z, p.y - 0.6), pitch); p.z = q.x; p.y = 0.6 + q.y;
+          vec2 m = fanDreh(vec2(n.z, n.y), pitch); n.z = m.x; n.y = m.y;
+          float ky = -clamp(yaw * 0.7, -0.95, 0.95);
+          vec2 w = fanDreh(p.xz, ky); p.x = w.x; p.z = w.y; vec2 wn = fanDreh(n.xz, ky); n.x = wn.x; n.z = wn.y;
+        } else p.x *= aStil.z;                                                     // Schulterbreite
+        float ry = -clamp(yaw * 0.3, -0.35, 0.35);                                 // Oberkörper dreht ein wenig mit
+        vec2 w = fanDreh(p.xz, ry); p.x = w.x; p.z = w.y; vec2 wn = fanDreh(n.xz, ry); n.x = wn.x; n.z = wn.y;
         // Oberkörper: bei Spannung vorbeugen, beim Jubel aufstehen und springen
         float neig = uSpannung * (0.08 + 0.22 * eifer) * (1.0 - steh) + 0.025 * sin(uZeit * 0.9 + ph * 2.0);
         vec2 q = fanDreh(vec2(p.z, p.y - 0.07), -neig); p.z = q.x; p.y = 0.07 + q.y;
@@ -1411,41 +1451,61 @@ function zuschauerMesh(sitze) {
         p.y += 0.42 * sin(a) + sprung; p.z += 0.42 * (1.0 - cos(a));
       }
       ` + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vec3 fanP = position; fanAnim(fanP, objectNormal);\n vFanFarbe = aTG.x < 0.5 ? aHemd : aTG.x < 1.5 ? aHose : aTG.x < 2.5 ? aHaut : aTG.x < 3.5 ? aHaar : aTG.x < 4.5 ? aAerm : aSchal;')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec3 fanP = position; vFanLok = position; vFanHaar = aHaar; vFanTeil = aTG.x; fanAnim(fanP, objectNormal);
+        float fanT = aTG.x; vec3 aerm = fanBit(aStil.y, 4.0) > 0.5 ? aHaut : aHemd;
+        vFanFarbe = fanT < 0.5 ? aHemd : fanT < 1.5 ? aHose : fanT < 2.5 ? aHaut : fanT < 3.5 ? aHaar : fanT < 4.5 ? aerm : fanT < 5.5 ? aSchal : fanT < 6.5 ? aZub : fanT < 7.5 ? aHose * 0.35 + 0.05 : fanT < 8.5 ? aHaar : fanT < 9.5 ? aZub : vec3(0.55);`)
       .replace('#include <begin_vertex>', 'vec3 transformed = fanP;');
-    sh.fragmentShader = 'varying vec3 vFanFarbe;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vFanFarbe;');
+    sh.fragmentShader = 'varying vec3 vFanFarbe; varying vec3 vFanLok; varying vec3 vFanHaar; varying float vFanTeil; varying float vFanJ;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 fc = vFanFarbe; vec3 fanL = vFanLok;
+      if (vFanTeil > 1.5 && vFanTeil < 2.5 && fanL.y > 0.67 && fanL.z > 0.055) {        // Gesicht: Augen, Brauen, Mund
+        float ax = abs(fanL.x) - 0.034;
+        float auge = 1.0 - smoothstep(0.008, 0.012, length(vec2(ax, (fanL.y - 0.757) * 1.2)));
+        float braue = (1.0 - smoothstep(0.003, 0.006, abs(fanL.y - 0.784 + ax * 0.15))) * (1.0 - smoothstep(0.018, 0.022, abs(ax)));
+        float mh = 0.0025 + 0.017 * vFanJ;
+        float mund = (1.0 - smoothstep(mh, mh + 0.004, abs(fanL.y - 0.703 + mh * 0.6))) * (1.0 - smoothstep(0.018 + 0.006 * vFanJ, 0.024 + 0.006 * vFanJ, abs(fanL.x)));
+        fc = mix(fc, vFanHaar * 0.7, braue * 0.85); fc = mix(fc, vec3(0.06, 0.05, 0.05), auge * 0.9); fc = mix(fc, vec3(0.32, 0.09, 0.08), mund * (0.5 + 0.4 * vFanJ));
+      }
+      if (vFanTeil > 8.5 && vFanTeil < 9.5 && fract((-0.17 - fanL.x) / 0.44 * 3.0) > 0.66) fc = mix(fc, vec3(1.0), 0.85);   // Fahne mit hellem Streifen
+      fc *= mix(0.58, 1.0, smoothstep(-0.4, 0.28, fanL.y));                         // Umgebungsverdeckung zwischen den Reihen
+      diffuseColor.rgb *= fc;`);
   };
   const im = new THREE.InstancedMesh(geo, mat, n); im.frustumCulled = false; im.layers.set(2);
-  const anim = new Float32Array(n * 4), F = {}; for (const k of ['aHemd', 'aHose', 'aHaut', 'aHaar', 'aAerm', 'aSchal']) F[k] = new Float32Array(n * 3);
+  const anim = new Float32Array(n * 4), stil = new Float32Array(n * 4), F = {}; for (const k of ['aHemd', 'aHose', 'aHaut', 'aHaar', 'aSchal', 'aZub']) F[k] = new Float32Array(n * 3);
   const m4 = new THREE.Matrix4(), q = new Q4(), col = new THREE.Color(), rng = zufallRng(4711);
   const setze = (arr, i, hex) => { col.set(hex); arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; };
   const wahl = (liste) => liste[Math.floor(rng() * liste.length)];
   const basis = [];
   sitze.forEach((st, i) => {
     q.setFromAxisAngle(ACHSE_OBEN, st.rot + (rng() - 0.5) * 0.3);
-    const sk = 0.9 + rng() * 0.16; m4.compose(new V3(st.x + (rng() - 0.5) * 0.08, st.y + 0.01, st.z + (rng() - 0.5) * 0.06), q, new V3(sk, sk, sk)); im.setMatrixAt(i, m4);
+    const kind = rng() < 0.07, sk = kind ? 0.72 + rng() * 0.08 : 0.9 + rng() * 0.16;
+    m4.compose(new V3(st.x + (rng() - 0.5) * 0.08, st.y + 0.01, st.z + (rng() - 0.5) * 0.06), q, new V3(sk, sk, sk)); im.setMatrixAt(i, m4);
     const r = rng(), nahA = st.x < 0;                                            // Fanlager: links eher Team A, rechts eher Team B
     const lager = r < (nahA ? 0.5 : 0.1) ? 1 : r < (nahA ? 0.6 : 0.6) ? 2 : 0;
     anim[i * 4] = rng() * Math.PI * 2; anim[i * 4 + 1] = 7 + rng() * 5; anim[i * 4 + 2] = rng() < 0.2 ? 0.1 + rng() * 0.3 : 0.6 + rng() * 0.4; anim[i * 4 + 3] = lager;
-    const hemd = wahl(FAN_KLEIDUNG), haut = wahl(HAUT_TOENE);
-    basis.push({ lager, hemd, kurz: rng() < 0.45, fanHemd: rng() < 0.68, schal: rng() < 0.55, zweit: rng() < 0.25 });
-    setze(F.aHemd, i, hemd); setze(F.aHose, i, wahl(FAN_HOSE)); setze(F.aHaut, i, haut); setze(F.aHaar, i, wahl(HAAR_TOENE)); setze(F.aAerm, i, basis[i].kurz ? haut : hemd); F.aSchal[i * 3] = -1;
+    const hemd = wahl(FAN_KLEIDUNG), haut = wahl(HAUT_TOENE), rh = rng();
+    const b = { lager, hemd, zub: wahl(FAN_KLEIDUNG), kurz: rng() < 0.45, fanHemd: rng() < 0.68, schal: rng() < 0.55, zweit: rng() < 0.25, muetze: rng() < (lager ? 0.2 : 0.08), fahne: lager > 0 && rng() < 0.12 };
+    basis.push(b);
+    stil[i * 4] = rh < 0.36 ? 1 : rh < 0.44 ? 2 : 0; stil[i * 4 + 2] = kind ? 0.92 : 0.9 + rng() * 0.2; stil[i * 4 + 3] = 0;
+    setze(F.aHemd, i, hemd); setze(F.aHose, i, wahl(FAN_HOSE)); setze(F.aHaut, i, haut); setze(F.aHaar, i, wahl(HAAR_TOENE)); setze(F.aZub, i, b.zub); F.aSchal[i * 3] = -1;
   });
-  geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(anim, 4));
+  const bits = (b) => (b.muetze ? 1 : 0) + (b.fahne ? 2 : 0) + (b.kurz ? 4 : 0);
+  basis.forEach((b, i) => { stil[i * 4 + 1] = bits(b); });
+  geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(anim, 4)); geo.setAttribute('aStil', new THREE.InstancedBufferAttribute(stil, 4));
   for (const k in F) geo.setAttribute(k, new THREE.InstancedBufferAttribute(F[k], 3));
   im.instanceMatrix.needsUpdate = true;
   return {
-    mesh: im, uni, gesamt: n,
+    mesh: im, uni, gesamt: n, dreiecke: idx.length / 3,
     setzeAnzahl(k) { im.count = k; im.visible = k > 0; },
-    /** Fanlager einkleiden: Trikotfarben und Schals der beiden Teams (null = neutrale Kleidung). */
+    /** Fanlager einkleiden: Trikotfarben, Schals, Mützen und Fahnen der beiden Teams (null = neutrale Kleidung). */
     faerbe(teamA, teamB) {
       basis.forEach((b, i) => {
         const T = b.lager === 1 ? teamA : b.lager === 2 ? teamB : null;
         const hemd = T && b.fanHemd ? (b.zweit ? T.sekundaer : T.primaer) : b.hemd;
-        setze(F.aHemd, i, hemd); if (!b.kurz) setze(F.aAerm, i, hemd);
+        setze(F.aHemd, i, hemd); setze(F.aZub, i, T ? (b.zweit ? T.sekundaer : T.primaer) : b.zub);
         if (T && b.schal) setze(F.aSchal, i, b.zweit ? T.primaer : T.sekundaer); else F.aSchal[i * 3] = -1;
       });
-      for (const k of ['aHemd', 'aAerm', 'aSchal']) geo.getAttribute(k).needsUpdate = true;
+      for (const k of ['aHemd', 'aZub', 'aSchal']) geo.getAttribute(k).needsUpdate = true;
     }
   };
 }
@@ -1583,6 +1643,27 @@ class Halle {
         const tuer = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.3), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc98a).multiplyScalar(1.5) })); tuer.position.set(s * 21.99, 1.15, sz * 12.6); tuer.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2; tuer.userData.dynamisch = true; G.add(tuer);
       }
     }
+    // ---------- Spielerbänke, Strafbänke und Zeitnehmertisch zwischen Bande und erster Reihe ----------
+    // Team A wartet bei z = −10,65 (x −5,3 … −1,7, Strafbank −0,7 / −1,4), Team B gespiegelt (siehe Match.aufBank)
+    const polster = std(0x1d4f8f, 0.7), gestell = std(0x8c96a6, 0.4, 0.7), tisch = std(0x2b2f37, 0.6), flasche = new THREE.MeshStandardMaterial({ color: 0x9fd6ff, roughness: 0.15, transparent: true, opacity: 0.75 });
+    const bank = (x0, x1, z) => {
+      const l = x1 - x0, xm = (x0 + x1) / 2, sg = Math.sign(z);
+      kasten(l, 0.06, 0.4, polster, xm, 0.47, z); kasten(l, 0.36, 0.05, polster, xm, 0.74, z + sg * 0.2);
+      for (let x = x0 + 0.1; x <= x1 - 0.05; x += Math.max(0.6, (l - 0.2) / Math.max(1, Math.round((l - 0.2) / 1.2)))) { kasten(0.04, 0.44, 0.04, gestell, x, 0.22, z - sg * 0.15); kasten(0.04, 0.9, 0.04, gestell, x, 0.45, z + sg * 0.17); }
+      kasten(l, 0.03, 0.03, gestell, xm, 0.06, z);
+    };
+    for (const s of [-1, 1]) {
+      const zB = s * 11.2;
+      bank(s < 0 ? -5.75 : 1.35, s < 0 ? -1.35 : 5.75, zB);                                    // Spielerbank
+      bank(s < 0 ? -1.15 : 0.25, s < 0 ? -0.25 : 1.15, zB);                                    // Strafbank
+      for (let i = 0; i < 6; i++) { const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 8), flasche); fl.position.set(s * (2.2 + i * 0.12 + (i > 2 ? 2.2 : 0)), 0.62, zB - s * 0.08); fl.userData.dynamisch = true; G.add(fl); }
+    }
+    // Zeitnehmertisch (Sekretariat) auf der Seite von Team A, gegenüber der Strafbank von Team B
+    kasten(2.2, 0.04, 0.62, tisch, 1.4, 0.76, -11.2); kasten(2.2, 0.72, 0.03, tisch, 1.4, 0.38, -10.9);
+    const sekr = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.42), new THREE.MeshStandardMaterial({ map: (() => { const [c, g] = leinwand(512, 108); g.fillStyle = '#14181f'; g.fillRect(0, 0, 512, 108); g.fillStyle = '#ffd23f'; g.fillRect(0, 96, 512, 12); g.fillStyle = '#e8edf5'; g.font = '900 54px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ZEITNAHME', 256, 50); return texturAus(c); })(), roughness: 0.7 }));
+    sekr.position.set(1.4, 0.42, -10.88); G.add(sekr);
+    const schirm = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.75, 1.0).multiplyScalar(1.3) });
+    for (const x of [0.85, 1.95]) { kasten(0.34, 0.02, 0.24, tisch, x, 0.79, -11.25); const dk = kasten(0.33, 0.21, 0.015, tisch, x, 0.9, -11.36); dk.rotation.x = 0.25; const bs = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.19), schirm); bs.position.set(x, 0.9, -11.37); bs.rotation.set(0.25, Math.PI, 0, 'YXZ'); bs.userData.dynamisch = true; G.add(bs); }   // Laptops: Bildschirm zu den Kampfrichtern
     // Sitze mischen: bei geringerer Zuschauerdichte bleiben zufällige Plätze frei
     const rngS = zufallRng(99); for (let i = sitze.length - 1; i > 0; i--) { const j = Math.floor(rngS() * (i + 1)); [sitze[i], sitze[j]] = [sitze[j], sitze[i]]; }
     G.add(sitzMesh(sitze));
@@ -4741,6 +4822,7 @@ const Spiel = {
     const imAnlauf = this.zustand === 'anlauf' && S && this.versuch;
     u.uSpannung.value = daempf(u.uSpannung.value, imAnlauf ? (this.versuch.geschossen ? 1 : klemme((S.pos.x - 3) / 9, 0, 1)) : 0, 2.5, dt);
     u.uKlatsch.value = daempf(u.uKlatsch.value, (this.klatschBis && performance.now() < this.klatschBis) ? 1 : 0, 3, dt);
+    const bz = ballGruppe.position; for (const [w, k] of [[u.uBall.value, 5], [u.uBallTraege.value, 1.2]]) w.set(daempf(w.x, bz.x, k, dt), daempf(w.y, bz.y, k, dt), daempf(w.z, bz.z, k, dt));   // Blickziel der Zuschauer (schnell bzw. träge)
     halle.update(dt);
     this.kontaktSchattenSetzen();
     // Power-Ring und Zielhilfe
