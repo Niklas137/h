@@ -13,7 +13,8 @@
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/loaders/GLTFLoader.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js",
-  "three/addons/utils/BufferGeometryUtils.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js" } }
+  "three/addons/utils/BufferGeometryUtils.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js",
+  "three/addons/utils/SkeletonUtils.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js" } }
 </script>
 <style>
 /* Schmale Großschrift: Oswald Bold (Latin-Teilmenge), Copyright 2016 The Oswald Project Authors,
@@ -2692,7 +2693,9 @@ function zweiKnochenIK(j1, j2, ziel, pole, l1, l2) {
  * Beine und Rumpf laufen nach den Aufnahmen (stehen, gehen, traben, laufen, sprinten, nach Tempo überblendet, Schritte phasengleich);
  * die Arme greifen per IK den Schläger an den Stellen, die die bisherige Figur berechnet. Lädt das Modell nicht, bleibt die bisherige Figur. */
 const RealSpieler = {
-  zustand: 'leer', vorlage: null, clips: null, tempi: null, figur: null,
+  zustand: 'leer', vorlage: null, clips: null, tempi: null, aktive: new Set(),
+  /** Vor dem Zeichnen: alle Modelle mit neuem Simulationsstand posieren. */
+  vorBild() { for (const r of this.aktive) { if (!r.fig) { this.aktive.delete(r); continue; } if (r.offen) r.posiere(); } },
   laden() {
     if (this._p) return this._p;
     this.zustand = 'laedt';
@@ -2700,7 +2703,8 @@ const RealSpieler = {
       try {
         const eing = document.getElementById('spieler-glb');
         if (!eing && location.protocol === 'file:' && !window.__fpsModell) throw new Error('per Doppelklick geöffnet: Modell nur über einen Webserver oder in offline.html');   // Browser verbieten fetch auf file:
-        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        const [{ GLTFLoader }, SU] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/SkeletonUtils.js')]);
+        this.klonen = SU.clone;
         const lader = new GLTFLoader();
         let gltf;
         if (eing) { const bin = Uint8Array.from(atob(eing.textContent.trim()), c => c.charCodeAt(0)); gltf = await lader.parseAsync(bin.buffer, ''); }
@@ -2712,15 +2716,11 @@ const RealSpieler = {
     })();
     return this._p;
   },
-  /** Modell an die Figur hängen, sobald es geladen ist; gilt(): ob die Figur es noch tragen soll. */
-  aktivieren(fig, gilt) {
-    if (Config.animation.realSpieler === false) return;
-    this.laden().then(() => {
-      if (this.zustand !== 'bereit' || !gilt()) return;
-      if (this.figur && this.figur !== fig && this.figur.real) this.figur.real.aus();
-      if (!this.rf) this.rf = new RealFigur();
-      this.rf.an(fig, gilt); this.figur = fig;
-    });
+  /** Jeder Feldspieler bekommt eine eigene Kopie des Modells, sobald es geladen ist (Torhüter bleiben bei ihrer Ausrüstung). */
+  aktivieren(fig) {
+    if (Config.animation.realSpieler === false || fig.torwart || fig.real || fig._realWartet) return;
+    fig._realWartet = true;
+    this.laden().then(() => { fig._realWartet = false; if (this.zustand === 'bereit' && Config.animation.realSpieler !== false && !fig.real) new RealFigur(fig); });
   },
 };
 const _rv = Array.from({ length: 8 }, () => new V3()), _rq = [new Q4(), new Q4(), new Q4()];
@@ -2731,35 +2731,52 @@ function dreheWelt(kn, von, nach) {
   kn.getWorldQuaternion(_rq[1]); setzeWeltQuat(kn, _rq[0].multiply(_rq[1]));
 }
 class RealFigur {
-  constructor() {
-    const R = RealSpieler; this.obj = R.vorlage; this.mixer = new THREE.AnimationMixer(this.obj); this.b = {}; this.netze = [];
+  constructor(fig) {
+    const R = RealSpieler; this.obj = R.klonen(R.vorlage); this.mixer = new THREE.AnimationMixer(this.obj); this.b = {}; this.netze = [];
     this.obj.traverse(o => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; this.netze.push(o); } });
+    // eigene Materialien für Teamfarben, Hautton und Haarfarbe
+    this.mats = {};
+    for (const m of this.netze) { const n = m.material.name; if (['Trikot', 'Hose', 'Haut', 'Haare', 'Brauen'].includes(n)) { m.material = m.material.clone(); m.material.name = n; } this.mats[n] = m.material; }
     this.akt = {}; for (const c of R.clips) { const a = this.mixer.clipAction(c); a.play(); a.paused = true; a.setEffectiveWeight(0); this.akt[c.name] = a; }
-    // Gangarten nach Tempo; Schrittlänge eines Zyklus = Tempo × Dauer
-    this.gang = ['gehen', 'traben', 'laufen', 'sprint'].filter(n => this.akt[n] && R.tempi[n]).map(n => ({ n, v: R.tempi[n], d: this.akt[n].getClip().duration, L: R.tempi[n] * this.akt[n].getClip().duration, off: 0 }));
-    // Phasenabgleich: Zeitpunkt, an dem der linke Fuß am tiefsten steht, ist in jeder Gangart Phase 0
+    if (!R.kalib) R.kalib = this.kalibrieren();
+    const K = R.kalib;
+    this.gang = K.gang; this.arm = K.arm; this.bein = K.bein; this.kopfRuhe = K.kopfRuhe;
+    // Ruhelage aller Knochen: wird vor jeder Auswertung wiederhergestellt (Clips ohne Spur für einen Knochen sollen keine IK-Korrekturen erben)
+    this.ruhe = K.ruhe.map(([n, p, q]) => [this.b[n], p, q]);
+    this.ph = Math.random(); this.v = 0; this.tStehen = Math.random() * 4; this.fig = null; this.farbSig = '';
+    this.an(fig);
+  }
+  /** Einmal je Modell: Phasenlage der Gangarten (linker Fußaufsatz = Phase 0), Glied­längen, Ruhelage, Kopf-Ruhedrehung. */
+  kalibrieren() {
+    const R = RealSpieler, gang = ['gehen', 'traben', 'laufen', 'sprint'].filter(n => this.akt[n] && R.tempi[n]).map(n => ({ n, v: R.tempi[n], d: this.akt[n].getClip().duration, L: R.tempi[n] * this.akt[n].getClip().duration, off: 0 }));
     const fuss = this.b.LeftFoot;
-    for (const g of this.gang) {
+    for (const g of gang) {
       for (const n in this.akt) this.akt[n].setEffectiveWeight(n === g.n ? 1 : 0);
       let best = Infinity;
       for (let i = 0; i < 40; i++) { this.akt[g.n].time = i / 40 * g.d; this.mixer.update(0); this.obj.updateMatrixWorld(true); const y = fuss.getWorldPosition(_rv[0]).y; if (y < best) { best = y; g.off = i / 40; } }
     }
-    const lang = (a, b) => this.b[a].getWorldPosition(_rv[0]).distanceTo(this.b[b].getWorldPosition(_rv[1]));
     for (const n in this.akt) this.akt[n].setEffectiveWeight(0); this.mixer.update(0); this.obj.updateMatrixWorld(true);
-    this.arm = { L: [lang('LeftArm', 'LeftForeArm'), lang('LeftForeArm', 'LeftHand')], R: [lang('RightArm', 'RightForeArm'), lang('RightForeArm', 'RightHand')] };
-    this.bein = { Left: [lang('LeftUpLeg', 'LeftLeg'), lang('LeftLeg', 'LeftFoot')], Right: [lang('RightUpLeg', 'RightLeg'), lang('RightLeg', 'RightFoot')] };
-    // Ruhelage aller Knochen: wird vor jeder Auswertung wiederhergestellt (Clips ohne Spur für einen Knochen sollen keine IK-Korrekturen des Vorbilds erben)
-    this.ruhe = Object.values(this.b).map(k => [k, k.position.clone(), k.quaternion.clone()]);
-    this.kopfRuhe = this.obj.getWorldQuaternion(new Q4()).invert().multiply(this.b.Head.getWorldQuaternion(new Q4()));
-    this.mats = {}; for (const m of this.netze) this.mats[m.material.name] = m.material;
-    this.ph = 0; this.v = 0; this.tStehen = 0; this.fig = null;
+    const lang = (a, b) => this.b[a].getWorldPosition(_rv[0]).distanceTo(this.b[b].getWorldPosition(_rv[1]));
+    return { gang,
+      arm: { L: [lang('LeftArm', 'LeftForeArm'), lang('LeftForeArm', 'LeftHand')], R: [lang('RightArm', 'RightForeArm'), lang('RightForeArm', 'RightHand')] },
+      bein: { Left: [lang('LeftUpLeg', 'LeftLeg'), lang('LeftLeg', 'LeftFoot')], Right: [lang('RightUpLeg', 'RightLeg'), lang('RightLeg', 'RightFoot')] },
+      ruhe: Object.values(this.b).map(k => [k.name, k.position.clone(), k.quaternion.clone()]),
+      kopfRuhe: this.obj.getWorldQuaternion(new Q4()).invert().multiply(this.b.Head.getWorldQuaternion(new Q4())) };
   }
-  an(fig, gilt) {
-    if (this.fig === fig) return;
-    this.fig = fig; this.gilt = gilt; fig.real = this;
+  an(fig) {
+    this.fig = fig; fig.real = this;
     fig.wurzel.add(this.obj); this.obj.visible = true;
     this.verdeckt = []; fig.objekt.traverse(o => { if ((o.isMesh || o.isSkinnedMesh) && !this.imSchlaeger(o)) this.verdeckt.push([o, o.visible]); });
     this.obj.scale.setScalar(fig.groesse || 1);
+  }
+  /** Hautton und Haarfarbe aus dem Aussehen der Figur (Bezug: mittlere Farbe der Haut- und Haartextur). */
+  faerben() {
+    const A = this.fig.aussehen; if (!A) return;
+    const sig = A.haut + '|' + A.haar; if (sig === this.farbSig) return; this.farbSig = sig;
+    const c = new THREE.Color(), tint = (hex, ref, max) => { c.set(hex); return [klemme(c.r / ref[0], 0.2, max), klemme(c.g / ref[1], 0.2, max), klemme(c.b / ref[2], 0.2, max)]; };
+    const lin = (v) => Math.pow(v / 255, 2.2);   // Texturmittel (sRGB) in lineare Farbe
+    if (this.mats.Haut) this.mats.Haut.color.setRGB(...tint(A.haut, [lin(224), lin(168), lin(137)], 1.25));
+    for (const n of ['Haare', 'Brauen']) if (this.mats[n]) this.mats[n].color.setRGB(...tint(A.haar, [lin(75), lin(60), lin(50)], 6));
   }
   /** Zwei-Knochen-IK am Modellarm: Hand zum Ziel, Ellbogen Richtung pole; Finger wie bei der bisherigen Figur. */
   armIK(n, ziel, pole) {
@@ -2797,9 +2814,18 @@ class RealFigur {
   }
   anwenden(ctx) {
     const fig = this.fig; if (!fig) return;
-    if (!this.gilt()) { this.aus(); if (RealSpieler.figur === fig) RealSpieler.figur = null; return; }
+    if (Config.animation.realSpieler === false) { this.aus(); return; }
+    if (!fig.objekt.visible) return;
     for (const e of this.verdeckt) e[0].visible = false;
-    const dt = Math.min(ctx.dt || 0, 0.1), vel = ctx.vel, vRoh = vel ? Math.hypot(vel.x, vel.z) : 0;
+    // Posiert wird einmal je Bild direkt vor dem Zeichnen (RealSpieler.vorBild): die Simulation rechnet öfter (120 Hz), gezeigt wird ihr letzter Stand
+    this.dtSumme = (this.dtSumme || 0) + (ctx.dt || 0); this.vRoh = ctx.vel ? Math.hypot(ctx.vel.x, ctx.vel.z) : 0; this.offen = true;
+    RealSpieler.aktive.add(this);
+    if (Bild.ohneRender) this.posiere();   // Prüfmodus ohne Zeichnen: sofort
+  }
+  posiere() {
+    const fig = this.fig; this.offen = false; if (!fig || !fig.objekt.visible) return;
+    this.faerben();
+    const dt = Math.min(this.dtSumme, 0.1), vRoh = this.vRoh; this.dtSumme = 0;
     this.v = daempf(this.v, vRoh, 7, dt);
     const v = this.v, G = this.gang;
     // Gewichte: stehen ↔ gehen ↔ traben ↔ laufen ↔ sprint
@@ -3257,6 +3283,7 @@ function zuWelt(out, lok, pos, yaw) { const c = Math.cos(yaw), s = Math.sin(yaw)
 class Schuetze {
   constructor(figur, daten) {
     this.fig = figur; this.s = figur.s; this.daten = daten; this.anim = new AnimMaschine(POSEN_SCHUETZE);
+    RealSpieler.aktivieren(figur);   // echtes Modell mit Motion Capture, sobald geladen
     this.pos = new V3(); this.ppos = new V3(); this.vel = new V3(); this.yaw = Math.PI / 2; this.pyaw = this.yaw;
     this.dreh = false; this.schussUeberall = false;
     this.lokBall = new V3(); this.ballSeite = this.s; this.dribbelPhase = 0; this.dribbelDir = 0; this.speed = 0;
@@ -4399,6 +4426,7 @@ const Bild = {
   zeichne(dt) {
     renderer.info.reset(); this.zeit += dt;
     if (this.ohneRender) { kamera.updateMatrixWorld(); return; }      // Prüfmodus: Simulation ohne Grafiklast
+    RealSpieler.vorBild();
     const schattenBereit = !halle.sonne.castShadow || !!halle.sonne.shadow.map;
     if (this.spiegel && this.rtSpiegel && schattenBereit) this.spiegelPass();
     if (!this.effekte || !this.rt) { renderer.setRenderTarget(null); renderer.render(szene, kamera); return; }
@@ -4584,7 +4612,6 @@ const Spiel = {
     document.body.classList.add('frei'); halle.scheiben.visible = true; halle.scheibenListe.forEach(s => { s.treffer = 0; s.mesh.material.opacity = 0.88; s.mesh.visible = true; });
     this.vorbereiten('A');
     const S = this.schuetze; S.reset(-4, 0); ball.reset(-4, 0); this.freiVersuch();
-    RealSpieler.aktivieren(S.fig, () => this.modus === 'frei' && this.schuetze && this.schuetze.fig === S.fig);
     if (huetchen) Parcours.aufstellen();
     this.zustand = 'aufstellung'; this.phaseT = 0; Kam.schnitt = true; HUD.trainingInfo(true);
     HUD.banner(`<span class="w">${t('f_titel1')}</span> ${t('f_titel2')}<small>${t('f_untertitel')}</small>`, 'neon');

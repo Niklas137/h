@@ -661,7 +661,7 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
     const fs = require('fs'), pfad = require('path'), ordner = pfad.resolve(__dirname, '..');
     const idx = fs.readFileSync(pfad.join(ordner, 'index.html'), 'utf8'), off = fs.existsSync(pfad.join(ordner, 'offline.html')) ? fs.readFileSync(pfad.join(ordner, 'offline.html'), 'utf8') : '';
     // eingebettet sind: Three.js, GLTF-Lader, BufferGeometryUtils (in dieser Reihenfolge der Import-Map) und das Spielermodell
-    const cdn = ['build/three.module.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js'].map(x => 'https://cdn.jsdelivr.net/npm/three@0.160.0/' + x);
+    const cdn = ['build/three.module.js', 'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js', 'examples/jsm/utils/SkeletonUtils.js'].map(x => 'https://cdn.jsdelivr.net/npm/three@0.160.0/' + x);
     let nr = 0; const ohneKopf = off.replace(/^<!doctype html>\n<!-- Offline-Fassung:[\s\S]*?-->\n/, '<!doctype html>').replace(/data:text\/javascript;base64,[A-Za-z0-9+/=]+/g, () => cdn[nr++] || '?').replace(/<script id="spieler-glb" type="application\/octet-stream">[A-Za-z0-9+/=]+<\/script>\n/, '');
     pruef('Offline-Fassung ist aktuell (gleich index.html bis auf eingebettetes Three.js, GLTF-Lader und Spielermodell)', off.length > 0 && ohneKopf === idx, `offline ${off.length} Zeichen, gleich: ${ohneKopf === idx}`);
     const ctx = await p.context().browser().newContext({ viewport: { width: 1024, height: 640 } }); const netz = [];
@@ -678,6 +678,7 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       rs = await q.evaluate((geladen) => {
         const F = window.__fps, S = F.Spiel, fig = S.schuetze.fig, R = fig.real, o = { geladen };
         if (!R) return o;
+        F.Bild.ohneRender = true;   // Schleife ohne Zeichnen: Modelle sofort posieren
         // Bereitschaftshaltung im Stand: Becken tiefer, Füße am Boden (über 3 s, kein Aufschaukeln), Hände am Schläger
         let fussMax = 0, hueftMax = 0;
         for (let i = 0; i < 360; i++) { S.schritt(1 / 120); if (i > 60) { fussMax = Math.max(fussMax, R.b.LeftFoot.getWorldPosition(new F.V3()).y, R.b.RightFoot.getWorldPosition(new F.V3()).y); hueftMax = Math.max(hueftMax, R.b.Hips.getWorldPosition(new F.V3()).y); } }
@@ -690,15 +691,26 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
         const schaft = (h) => { const p = R.b[h].getWorldPosition(new F.V3()), a = fig.ferse, d = new F.V3(0, 1, 0).applyQuaternion(fig.schaftObj.getWorldQuaternion(new F.THREE.Quaternion())), t = p.clone().sub(a).dot(d); return +p.distanceTo(a.clone().addScaledVector(d, t)).toFixed(3); };
         o.handSchaft = [schaft('LeftHand'), schaft('RightHand')]; o.haendeVorn = ['LeftHand', 'RightHand'].map(h => +R.b[h].getWorldPosition(new F.V3()).sub(mitte).dot(vorn).toFixed(2));
         o.alteFigurVerdeckt = R.verdeckt.length > 5 && R.verdeckt.every(e => !e[0].visible);
-        E.lenkung = alt; S.starteTraining('schuss', false); for (let i = 0; i < 5; i++) S.schritt(1 / 120);
-        o.nachWechsel = { real: !!S.schuetze.fig.real, modellWeg: !R.obj.parent || !R.fig };
+        E.lenkung = alt;
+        // Abschalten stellt die bisherige Figur wieder her
+        F.Config.animation.realSpieler = false; for (let i = 0; i < 3; i++) S.schritt(1 / 120);
+        o.aus = { real: !!fig.real, modellWeg: !R.obj.parent, alteSichtbar: R.verdeckt.length === 0 && fig.objekt.children.length > 0 };
+        F.Config.animation.realSpieler = true; F.Bild.ohneRender = false;
         return o;
       }, geladen);
+      // Spiel 5 gegen 5: jeder Feldspieler mit eigenem Modell (Teamfarben, Hautton), Torhüter in Ausrüstung
+      await q.evaluate(() => { const F = window.__fps, L = F.TeamDB.liste; F.Spiel.starteSpiel5(L[0], L[1], null); F.Spiel.pausiert = true; });
+      await q.waitForFunction(() => { const M = window.__fps.Match; return M.ents.filter(e => e.s.fig.objekt.visible).every(e => e.s.fig.real); }, null, { timeout: 60000 }).catch(() => {});
+      rs.match = await q.evaluate(() => { const F = window.__fps, M = F.Match, S = F.Spiel; F.Bild.ohneRender = true; for (let i = 0; i < 240; i++) S.schritt(1 / 120); F.Bild.ohneRender = false;
+        const sicht = M.ents.filter(e => e.s.fig.objekt.visible), R = sicht.map(e => e.s.fig.real).filter(Boolean);
+        const farben = new Set(R.map(r => r.mats.Trikot.color.getHexString())), objekte = new Set(R.map(r => r.obj));
+        return { feld: sicht.length, real: R.length, eigeneModelle: objekte.size, trikotFarben: farben.size, torhueterReal: M.gks.filter(g => g.fig.real).length }; });
+      await q.evaluate(() => { const F = window.__fps; F.Spiel.abbrechen && F.Spiel.abbrechen(); });
     }
     await ctx.close();
     pruef('Offline-Fassung läuft ohne Netz (Regeltests, Three.js r160)', da && r && r.ok && r.rev === '160' && netz.length === 0, JSON.stringify({ da, r, netz }));
-    pruef('Realistischer Spieler (freies Training): Modell geladen, Bereitschaftshaltung im Stand, Mocap-Gang nach Tempo, Hände am Schläger vor dem Körper, Moduswechsel räumt auf',
-      rs && rs.geladen && rs.stand && rs.stand.fussMax < 0.2 && rs.stand.hueftMax < 0.93 && rs.v > 3 && Math.abs(rs.summe - 1) < 0.01 && rs.lauf && rs.handSchaft.every(d => d < 0.09) && rs.haendeVorn.every(f => f > 0.05) && rs.alteFigurVerdeckt && !rs.nachWechsel.real && rs.nachWechsel.modellWeg, JSON.stringify(rs));
+    pruef('Realistischer Spieler (freies Training): Modell geladen, Bereitschaftshaltung im Stand, Mocap-Gang nach Tempo, Hände am Schläger vor dem Körper, abschaltbar; im Spiel 5 gegen 5 alle Feldspieler mit eigenem Modell, Torhüter in Ausrüstung',
+      rs && rs.geladen && rs.stand && rs.stand.fussMax < 0.2 && rs.stand.hueftMax < 0.93 && rs.v > 3 && Math.abs(rs.summe - 1) < 0.01 && rs.lauf && rs.handSchaft.every(d => d < 0.09) && rs.haendeVorn.every(f => f > 0.05) && rs.alteFigurVerdeckt && !rs.aus.real && rs.aus.modellWeg && rs.match && rs.match.feld === 10 && rs.match.real === 10 && rs.match.eigeneModelle === 10 && rs.match.trikotFarben === 2 && rs.match.torhueterReal === 0, JSON.stringify(rs));
   });
 
   // 5t) Regelwerk IFF 2026: Verlängerung (Golden Goal, 2/1 Punkte), Freischlag-Ort, Penalty ohne Bankstrafe, verzögerte Strafe, Penaltypunkt 5 m, Zorro-Verbot, Torhüterraum

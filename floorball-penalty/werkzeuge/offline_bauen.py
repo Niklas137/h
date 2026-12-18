@@ -3,7 +3,7 @@
 (modelle/spieler.glb) sind eingebettet (kein CDN, kein Internet nötig).
 
 Aufruf (aus dem Repository-Stamm):
-    npm pack three@0.160.0 && tar xzf three-0.160.0.tgz package/build/three.module.min.js package/LICENSE package/examples/jsm/loaders/GLTFLoader.js package/examples/jsm/utils/BufferGeometryUtils.js
+    npm pack three@0.160.0 && tar xzf three-0.160.0.tgz package/build/three.module.min.js package/LICENSE package/examples/jsm/loaders/GLTFLoader.js package/examples/jsm/utils/BufferGeometryUtils.js package/examples/jsm/utils/SkeletonUtils.js
     python3 floorball-penalty/werkzeuge/offline_bauen.py package/build/three.module.min.js package/LICENSE
 Die Zusatzmodule werden neben dem Three.js-Build gesucht (package/examples/jsm/...).
 """
@@ -14,6 +14,7 @@ CDN = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'
 ZUSATZ = {
     'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js': 'examples/jsm/loaders/GLTFLoader.js',
     'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js': 'examples/jsm/utils/BufferGeometryUtils.js',
+    'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js': 'examples/jsm/utils/SkeletonUtils.js',
 }
 MODUL_START = '<script type="module">'
 
