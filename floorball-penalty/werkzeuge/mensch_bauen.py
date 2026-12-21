@@ -16,10 +16,12 @@ Beschaffung der Eingaben (Stand des Baus von modelle/spieler.glb):
                      127.asf, 127_08.amc, 143.asf, 143_01.amc
                      dazu 64_08.bvh (Golfschwung) aus der BVH-Fassung derselben Datenbank, z. B.
                      https://archive.org/download/cmu-mocap-master/cmu-mocap-master.zip/cmu-mocap-master%2Fdata%2F064%2F64_08.bvh
+                     sowie 64_14.bvh (Putt, für die Ballannahme), gleicher Pfad mit 64_14
   Blender 4.2 LTS (headless, -b --factory-startup).
 Clips im GLB: stehen (111_28), gehen (16_32), traben (16_35), laufen (16_46), schnell (127_08), sprint (143_01);
 Tempo je Clip in extras.tempi des Knotens "Spieler" (m/s), Clips laufen auf der Stelle.
 Schuss-Clips schlag (64_08, Rechtshänder) und schlagSp (gespiegelt), Phasenzeiten (s) in extras.schuss.
+Annahme-Clips annahme (64_14, Putt-Ansprechhaltung) und annahmeSp (gespiegelt), Zeiten in extras.schuss.annahme.
 """
 import sys, os, gzip, json, math
 import bpy, bmesh
@@ -431,6 +433,15 @@ for name, sp in (('schlag', False), ('schlagSp', True)):
     SCHUSS[name] = {k: round((f - a0) / 120.0, 4) for k, f in (('ansprechen', an), ('oben', ob), ('treffer', tr), ('ende', en))}
     SCHUSS[name]['dauer'] = round((N - 1) / 120.0, 4)
 print('SCHUSS', SCHUSS)
+# Ballannahme: Ansprechhaltung eines Putts (64_14, ruhig vor dem Ausholen, dann kurzes Zurücknehmen); im Spiel als additive
+# Oberkörperschicht über dem Gang (Rumpf gerundet, Schultern vor, Kopf über dem Ball)
+ANNAHME = {}
+for name, sp in (('annahme', False), ('annahmeSp', True)):
+    a0, N = 240, 231
+    backe(name, None, '64_14.bvh', 0, 0, einmal=(a0, N), spiegel=sp)
+    ANNAHME[name] = {'ruhe': 0.0, 'auf': round((300 - a0) / 120.0, 4), 'oben': round((355 - a0) / 120.0, 4), 'dauer': round((N - 1) / 120.0, 4)}
+print('ANNAHME', ANNAHME)
+SCHUSS['annahme'] = ANNAHME['annahme']
 arm.animation_data.action = bpy.data.actions['stehen']
 arm['tempi'] = json.dumps(TEMPI)
 arm['schuss'] = json.dumps(SCHUSS)
