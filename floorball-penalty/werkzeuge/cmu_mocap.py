@@ -71,3 +71,67 @@ def pose(sk, frame):
         ende = start + R @ b['richtung'] * b['laenge'] * EINHEIT
         erg[n] = (R, start, ende)
     return erg
+
+
+# ---------------------------------------------------------------- BVH (CMU-Umwandlung im MotionBuilder-Format)
+# Dieselben Aufnahmen gibt es als BVH (z. B. Spiegel auf archive.org, „cmu-mocap-master“). Gelenknamen wie im Modell
+# (Hips, LeftUpLeg …), Längeneinheit wie im ASF, Ruhepose = ASF-Ruhepose, erster Frame eine T-Pose.
+# BvhSkelett und lies_bvh liefern dieselben Strukturen wie Skelett und lies_amc (ASF-Knochennamen), damit pose() gleich bleibt.
+BVH_ASF = {'Hips': 'root', 'LHipJoint': 'lhipjoint', 'LeftUpLeg': 'lfemur', 'LeftLeg': 'ltibia', 'LeftFoot': 'lfoot', 'LeftToeBase': 'ltoes',
+           'RHipJoint': 'rhipjoint', 'RightUpLeg': 'rfemur', 'RightLeg': 'rtibia', 'RightFoot': 'rfoot', 'RightToeBase': 'rtoes',
+           'LowerBack': 'lowerback', 'Spine': 'upperback', 'Spine1': 'thorax', 'Neck': 'lowerneck', 'Neck1': 'upperneck', 'Head': 'head',
+           'LeftShoulder': 'lclavicle', 'LeftArm': 'lhumerus', 'LeftForeArm': 'lradius', 'LeftHand': 'lwrist', 'LeftFingerBase': 'lhand',
+           'LeftHandIndex1': 'lfingers', 'LThumb': 'lthumb', 'RightShoulder': 'rclavicle', 'RightArm': 'rhumerus', 'RightForeArm': 'rradius',
+           'RightHand': 'rwrist', 'RightFingerBase': 'rhand', 'RightHandIndex1': 'rfingers', 'RThumb': 'rthumb'}
+HAUPTKIND = {'Spine1': 'Neck', 'LeftHand': 'LeftFingerBase', 'RightHand': 'RightFingerBase', 'Hips': 'LowerBack'}
+
+
+class BvhSkelett:
+    def __init__(self, pfad):
+        self.knochen = {}; self.kinder = {'root': []}; self.reihenfolge = []; self.kanaele = []
+        gel = {}; stapel = []; akt = None
+        for z in open(pfad, errors='ignore'):
+            t = z.split()
+            if not t: continue
+            if t[0] in ('ROOT', 'JOINT'): akt = {'name': t[1], 'eltern': stapel[-1] if stapel else None, 'kinder': [], 'offset': None}; gel[t[1]] = akt
+            elif t[0] == 'End': akt = {'name': (stapel[-1] + '_ende'), 'eltern': stapel[-1], 'kinder': [], 'offset': None, 'ende': True}
+            elif t[0] == '{': stapel.append(akt['name']); gel.setdefault(akt['name'], akt)
+            elif t[0] == '}': stapel.pop()
+            elif t[0] == 'OFFSET': akt['offset'] = np.array(list(map(float, t[1:4])))
+            elif t[0] == 'CHANNELS': akt['kanaele'] = t[2:]; self.kanaele.append((akt['name'], t[2:]))
+            elif t[0] == 'MOTION': break
+            if t[0] in ('ROOT', 'JOINT', 'End') and akt['eltern']: gel[akt['eltern']]['kinder'].append(akt['name'])
+        self.gel = gel
+        def segment(n):
+            """Ruherichtung und Länge des Segments, das am Gelenk n beginnt (Hauptkind; Nulllängen über das nächste Kind)."""
+            k = gel[n]['kinder']
+            if not k: return np.array([0.0, 1.0, 0.0]), 0.0
+            c = HAUPTKIND.get(n, k[0]); off = gel[c]['offset']; L = float(np.linalg.norm(off))
+            if L > 1e-6: return off / L, L
+            r, _ = segment(c) if not gel[c].get('ende') else (np.array([0.0, 1.0, 0.0]), 0)
+            return r, 0.0
+        for n, g in gel.items():
+            if g.get('ende') or n not in BVH_ASF or n == 'Hips': continue
+            a = BVH_ASF[n]; r, L = segment(n)
+            dof = [{'Xrotation': 'rx', 'Yrotation': 'ry', 'Zrotation': 'rz'}[c] for c in g.get('kanaele', []) if c.endswith('rotation')]
+            self.knochen[a] = {'name': a, 'richtung': r, 'laenge': L / 1.0, 'C': np.eye(3), 'dof': dof, 'eltern': BVH_ASF[g['eltern']]}
+            self.kinder[a] = []
+        def lauf(n):
+            for k in gel[n]['kinder']:
+                if k in BVH_ASF: self.reihenfolge.append(BVH_ASF[k]); self.kinder[BVH_ASF[n]].append(BVH_ASF[k]); lauf(k)
+        lauf('Hips')
+
+
+def lies_bvh(pfad, sk=None, ohne_tpose=True):
+    """Frames im AMC-Format: {'root': [tx, ty, tz, rx, ry, rz], asf_name: [Werte in der Reihenfolge von dof]}."""
+    sk = sk or BvhSkelett(pfad)
+    zeilen = open(pfad, errors='ignore').read().split('MOTION', 1)[1].strip().splitlines()[2:]
+    frames = []
+    for z in zeilen:
+        v = list(map(float, z.split())); i = 0; f = {}
+        for n, ka in sk.kanaele:
+            w = dict(zip(ka, v[i:i + len(ka)])); i += len(ka)
+            if n == 'Hips': f['root'] = [w['Xposition'], w['Yposition'], w['Zposition'], w['Xrotation'], w['Yrotation'], w['Zrotation']]
+            elif n in BVH_ASF: f[BVH_ASF[n]] = [w[c] for c in ka if c.endswith('rotation')]
+        frames.append(f)
+    return frames[1:] if ohne_tpose else frames

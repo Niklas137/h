@@ -6,7 +6,7 @@ Gebaut mit `../werkzeuge/mensch_bauen.py` (Blender 4.2, Aufruf und Beschaffung d
 |---|---|---|
 | Grundkörper, Körperformen, Skelett `cmu_mb`, Hautgewichte | MakeHuman / MPFB2 (github.com/makehumancommunity/mpfb2, `src/mpfb/data`) | CC0 (`LICENSE.ASSETS.md` im Repository) |
 | Haut, Haare, Augen, Brauen, Wimpern, Kleidung, Schuhe | MakeHuman System Assets (`makehuman_system_assets_cc0.zip`) | CC0 |
-| Bewegungen (stehen, gehen, traben, laufen, schnell, sprint) | CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (Aufnahmen 111_28, 16_32, 16_35, 16_46, 127_08, 143_01) | frei nutzbar, auch in kommerziellen Produkten; die Daten selbst dürfen nicht weiterverkauft werden |
+| Bewegungen (stehen, gehen, traben, laufen, schnell, sprint, Schuss) | CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (Aufnahmen 111_28, 16_32, 16_35, 16_46, 127_08, 143_01; Schussbewegung: Golfschwung 64_08, als BVH vom Spiegel archive.org/details/cmu-mocap-master) | frei nutzbar, auch in kommerziellen Produkten; die Daten selbst dürfen nicht weiterverkauft werden |
 
 Danksagung, wie von der CMU-Datenbank erbeten: *The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.*
 

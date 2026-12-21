@@ -692,6 +692,15 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
         o.handSchaft = [schaft('LeftHand'), schaft('RightHand')]; o.haendeVorn = ['LeftHand', 'RightHand'].map(h => +R.b[h].getWorldPosition(new F.V3()).sub(mitte).dot(vorn).toFixed(2));
         o.alteFigurVerdeckt = R.verdeckt.length > 5 && R.verdeckt.every(e => !e[0].visible);
         E.lenkung = alt;
+        // Schuss mit Mocap (Golfschwung CMU 64_08): Gewicht des Schussclips, Clipzeit beim Treffpunkt, Hände am Schaft
+        { const e = S.schuetze, ag = E.aktionGehalten; e.schussUeberall = true; let gehalten = true; E.aktionGehalten = () => gehalten;
+          for (let i = 0; i < 400 && e.zustand !== 'laden'; i++) S.schritt(1 / 120);
+          for (let i = 0; i < 600; i++) S.schritt(1 / 120);
+          const I = F.RealSpieler.schussInfo && F.RealSpieler.schussInfo.schlag; o.schuss = { laden: e.zustand, wsLaden: +(R.ws || 0).toFixed(2), tLaden: R.sZeit && +R.sZeit.toFixed(2), oben: I && I.oben, treffer: I && I.treffer };
+          gehalten = false; for (let i = 0; i < 400 && !(e.zustand === 'schuss' && e.schussU >= 0.55); i++) S.schritt(1 / 120);
+          o.schuss.zustand = e.zustand; o.schuss.u = +(e.schussU || 0).toFixed(2); o.schuss.ws = +(R.ws || 0).toFixed(2); o.schuss.t = R.sZeit && +R.sZeit.toFixed(2); o.schuss.hs = [schaft('LeftHand'), schaft('RightHand')];
+          F.Config.animation.realSchuss = false; for (let i = 0; i < 180; i++) S.schritt(1 / 120); o.schuss.wsAus = +(R.ws || 0).toFixed(3); F.Config.animation.realSchuss = true;
+          E.aktionGehalten = ag; e.schussUeberall = false; }
         // Abschalten stellt die bisherige Figur wieder her
         F.Config.animation.realSpieler = false; for (let i = 0; i < 3; i++) S.schritt(1 / 120);
         o.aus = { real: !!fig.real, modellWeg: !R.obj.parent, alteSichtbar: R.verdeckt.length === 0 && fig.objekt.children.length > 0 };
@@ -709,8 +718,8 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
     }
     await ctx.close();
     pruef('Offline-Fassung läuft ohne Netz (Regeltests, Three.js r160)', da && r && r.ok && r.rev === '160' && netz.length === 0, JSON.stringify({ da, r, netz }));
-    pruef('Realistischer Spieler (freies Training): Modell geladen, Bereitschaftshaltung im Stand, Mocap-Gang nach Tempo, Hände am Schläger vor dem Körper, abschaltbar; im Spiel 5 gegen 5 alle Feldspieler mit eigenem Modell und Trikot mit Name und Nummer, Torhüter in Ausrüstung',
-      rs && rs.geladen && rs.stand && rs.stand.fussMax < 0.2 && rs.stand.hueftMax < 0.93 && rs.v > 3 && Math.abs(rs.summe - 1) < 0.01 && rs.lauf && rs.handSchaft.every(d => d < 0.09) && rs.haendeVorn.every(f => f > 0.05) && rs.alteFigurVerdeckt && !rs.aus.real && rs.aus.modellWeg && rs.match && rs.match.feld === 10 && rs.match.real === 10 && rs.match.eigeneModelle === 10 && rs.match.trikotFarben === 2 && rs.match.torhueterReal === 0 && rs.match.nummernTrikots === 10 && rs.match.eigeneTrikots === 10, JSON.stringify(rs));
+    pruef('Realistischer Spieler (freies Training): Modell geladen, Bereitschaftshaltung im Stand, Mocap-Gang nach Tempo, Hände am Schläger vor dem Körper, Schuss als Mocap-Schwung (Ausholen bis oben, Treffpunkt, Hände am Schaft, abschaltbar), abschaltbar; im Spiel 5 gegen 5 alle Feldspieler mit eigenem Modell und Trikot mit Name und Nummer, Torhüter in Ausrüstung',
+      rs && rs.geladen && rs.stand && rs.stand.fussMax < 0.2 && rs.stand.hueftMax < 0.93 && rs.v > 3 && Math.abs(rs.summe - 1) < 0.01 && rs.lauf && rs.handSchaft.every(d => d < 0.09) && rs.schuss && rs.schuss.laden === 'laden' && rs.schuss.wsLaden > 0.9 && Math.abs(rs.schuss.tLaden - rs.schuss.oben) < 0.15 && rs.schuss.zustand === 'schuss' && rs.schuss.ws > 0.9 && Math.abs(rs.schuss.t - rs.schuss.treffer) < 0.12 && rs.schuss.hs.every(d => d < 0.09) && rs.schuss.wsAus < 0.01 && rs.haendeVorn.every(f => f > 0.05) && rs.alteFigurVerdeckt && !rs.aus.real && rs.aus.modellWeg && rs.match && rs.match.feld === 10 && rs.match.real === 10 && rs.match.eigeneModelle === 10 && rs.match.trikotFarben === 2 && rs.match.torhueterReal === 0 && rs.match.nummernTrikots === 10 && rs.match.eigeneTrikots === 10, JSON.stringify(rs));
   });
 
   // 5t) Regelwerk IFF 2026: Verlängerung (Golden Goal, 2/1 Punkte), Freischlag-Ort, Penalty ohne Bankstrafe, verzögerte Strafe, Penaltypunkt 5 m, Zorro-Verbot, Torhüterraum

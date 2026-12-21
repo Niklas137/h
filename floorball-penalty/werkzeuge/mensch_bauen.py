@@ -14,9 +14,12 @@ Beschaffung der Eingaben (Stand des Baus von modelle/spieler.glb):
   <system_assets>    https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip (entpackt)
   <cmu_ordner>       aus http://mocap.cs.cmu.edu (ASF/AMC): 16.asf, 16_32.amc, 16_35.amc, 16_46.amc, 111.asf, 111_28.amc,
                      127.asf, 127_08.amc, 143.asf, 143_01.amc
+                     dazu 64_08.bvh (Golfschwung) aus der BVH-Fassung derselben Datenbank, z. B.
+                     https://archive.org/download/cmu-mocap-master/cmu-mocap-master.zip/cmu-mocap-master%2Fdata%2F064%2F64_08.bvh
   Blender 4.2 LTS (headless, -b --factory-startup).
 Clips im GLB: stehen (111_28), gehen (16_32), traben (16_35), laufen (16_46), schnell (127_08), sprint (143_01);
 Tempo je Clip in extras.tempi des Knotens "Spieler" (m/s), Clips laufen auf der Stelle.
+Schuss-Clips schlag (64_08, Rechtshänder) und schlagSp (gespiegelt), Phasenzeiten (s) in extras.schuss.
 """
 import sys, os, gzip, json, math
 import bpy, bmesh
@@ -26,7 +29,25 @@ argv = sys.argv[sys.argv.index('--') + 1:]
 MH, SYS, CMU, ZIEL = argv[:4]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from cmu_mocap import Skelett, lies_amc, pose as cmu_pose
+from cmu_mocap import Skelett, lies_amc, pose as cmu_pose, BvhSkelett, lies_bvh
+
+def lade(asf, datei):
+    """ASF/AMC oder BVH (gleiche CMU-Aufnahmen, BVH ohne eigenes ASF) laden."""
+    if datei.endswith('.bvh'):
+        sk = BvhSkelett(os.path.join(CMU, datei)); return sk, lies_bvh(os.path.join(CMU, datei), sk)
+    return Skelett(os.path.join(CMU, asf)), lies_amc(os.path.join(CMU, datei))
+
+SPIEGEL_M = np.diag([-1.0, 1.0, 1.0])
+def pose_sp(sk, frame, spiegel=False):
+    """Pose wie cmu_pose; gespiegelt: an einer senkrechten Ebene gespiegelt, links und rechts getauscht (Linkshänder aus Rechtshänder)."""
+    p = cmu_pose(sk, frame)
+    if not spiegel: return p
+    M = SPIEGEL_M
+    def tausch(n):
+        for a, b in (('l', 'r'), ('r', 'l')):
+            if n.startswith(a) and (b + n[1:]) in p: return b + n[1:]
+        return n
+    return {n: (M @ p[tausch(n)][0] @ M, M @ p[tausch(n)][1], M @ p[tausch(n)][2]) for n in p}
 
 # ---------------------------------------------------------------- Körperbau (Makro-Werte wie im MakeHuman-Regler)
 MAKRO = dict(gender=1.0, age=0.5, muscle=0.74, weight=0.46, height=0.55, proportions=0.85, rasse={'caucasian': 1.0})
@@ -284,8 +305,8 @@ def neutral():
     return {n: (Rr.inverted() @ S @ Matrix(p[QUELLE[n]][0].tolist()) @ S.transposed()) for n in RUMPF}
 NEUTRAL = neutral()
 
-def welt(sk, F, i):
-    p = cmu_pose(sk, F[i]); out = {}
+def welt(sk, F, i, spiegel=False):
+    p = pose_sp(sk, F[i], spiegel); out = {}
     for n in REST:
         q = QUELLE.get(n)
         out[n] = S @ Matrix(p[q][0].tolist()) @ S.transposed() if q else None
@@ -301,9 +322,12 @@ def zyklus(sk, F, n_min, n_max):
             if best is None or d < best[0]: best = (d, a, N)
     return best
 
-def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30):
-    sk = Skelett(os.path.join(CMU, asf)); F = lies_amc(os.path.join(CMU, amc))
-    if ruhe:
+def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30, einmal=None, spiegel=False):
+    """einmal=(start, länge): einmaliger Ablauf (Schuss) ohne Schleife; Becken bleibt relativ zum Startpunkt (Gewichtsverlagerung bleibt)."""
+    sk, F = lade(asf, amc)
+    if einmal:
+        a, N = einmal; fehler = 0
+    elif ruhe:
         sp = np.array([np.array(f['root'][0:3]) for f in F]); v = np.r_[0, np.linalg.norm(np.diff(sp[:, [0, 2]], axis=0), axis=1)]
         ruhig = set(i for i in range(len(F)) if all(v[max(0, i - 6):i + 6] < 0.02))
         best = (0, 0); i = 0
@@ -322,11 +346,11 @@ def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30):
     ruhe0 = cmu_pose(sk, {'root': [0, 0, 0, 0, 0, 0]}); boden = min(e[2][1] for e in ruhe0.values())
     verh = huefte_rest.z / (-boden)
     # mittlere Blickrichtung und Bewegung über den Zyklus entfernen (auf der Stelle laufen, Blick −y)
-    w0, p0 = welt(sk, F, a); w1, p1 = welt(sk, F, a + N - 1)
+    w0, p0 = welt(sk, F, a, spiegel); w1, p1 = welt(sk, F, a + N - 1, spiegel)
     schritt = (p1 - p0); schritt.z = 0
-    vor = schritt.normalized() if schritt.length > 0.05 else Vector((0, -1, 0))
-    if schritt.length <= 0.05:                                             # im Stand: Blick aus der Beckenachse (links × oben)
-        pp = cmu_pose(sk, F[a]); links = S @ Vector((pp['lfemur'][1] - pp['rfemur'][1]).tolist()); links.z = 0
+    vor = schritt.normalized() if schritt.length > 0.05 and not einmal else Vector((0, -1, 0))
+    if schritt.length <= 0.05 or einmal:                                   # im Stand: Blick aus der Beckenachse (links × oben)
+        pp = pose_sp(sk, F[a], spiegel); links = S @ Vector((pp['lfemur'][1] - pp['rfemur'][1]).tolist()); links.z = 0
         fw = links.cross(Vector((0, 0, 1))); vor = fw.normalized() if fw.length > 0.01 else Vector((0, -1, 0))
     D = Matrix.Rotation(-math.pi / 2 - math.atan2(vor.y, vor.x), 3, 'Z')      # Bewegungs-/Blickrichtung auf −y drehen
     tempo = schritt.length / (N / 120.0)
@@ -335,10 +359,10 @@ def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30):
     schritte = max(2, round(N / 120.0 * fps))
     for k in range(schritte + 1):
         t = k / schritte; fi = a + t * (N - 1); i0 = int(fi); i1 = min(i0 + 1, len(F) - 1); u = fi - i0
-        W0, P0 = welt(sk, F, i0); W1, P1 = welt(sk, F, i1)
-        # Übergang am Schleifenende: letzte Frames zur Anfangspose überblenden
-        mischen = max(0.0, (t - 0.85) / 0.15) if not ruhe else max(0.0, (t - 0.7) / 0.3)
-        Wa, Pa = welt(sk, F, a)
+        W0, P0 = welt(sk, F, i0, spiegel); W1, P1 = welt(sk, F, i1, spiegel)
+        # Übergang am Schleifenende: letzte Frames zur Anfangspose überblenden (nicht bei einmaligen Abläufen)
+        mischen = 0.0 if einmal else max(0.0, (t - 0.85) / 0.15) if not ruhe else max(0.0, (t - 0.7) / 0.3)
+        Wa, Pa = welt(sk, F, a, spiegel)
         welt_rot = {}
         for n in reihen:
             if W0[n] is None: continue
@@ -359,13 +383,22 @@ def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30):
             pb.rotation_quaternion = L.to_quaternion(); pb.keyframe_insert('rotation_quaternion', frame=k + 1, group=n)
         # Hüfthöhe (relativ zur Ruhe-Höhe des Darstellers) und Seitenschwingen, ohne Vorwärtsbewegung
         p = P0.lerp(P1, u)
-        lin = p0.lerp(p1, t)
+        lin = p0 if einmal else p0.lerp(p1, t)
         d = D @ Vector((p.x - lin.x, p.y - lin.y, 0)) * verh
         hz = p.z
         if mischen > 0: d = d.lerp(Vector((0, 0, 0)), mischen); hz = hz + (Pa.z - hz) * mischen
         dz = hz * verh - huefte_rest.z
         hb = arm.pose.bones['Hips']
         hb.location = REST['Hips'].inverted() @ Vector((d.x, d.y, dz)); hb.keyframe_insert('location', frame=k + 1, group='Hips')
+    if einmal:
+        # Bodenkontakt: in jedem Bild den tiefsten Fußpunkt (Ballen oder Knöchel) auf seine Ruhehöhe bringen,
+        # damit die Füße trotz anderer Beinlängen des Darstellers auf dem Boden bleiben (kein Sprung in einem Schuss)
+        ruhe_z = {n: arm_daten.bones[n].head_local.z for n in ('LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot')}
+        hb = arm.pose.bones['Hips']; sz = bpy.context.scene
+        for k in range(schritte + 1):
+            sz.frame_set(k + 1); bpy.context.view_layer.update()
+            korr = min(arm.pose.bones[n].head.z - z0 for n, z0 in ruhe_z.items())
+            hb.location = hb.location - REST['Hips'].inverted() @ Vector((0, 0, korr)); hb.keyframe_insert('location', frame=k + 1, group='Hips')
     act['tempo'] = tempo
     for fc in act.fcurves:
         for kp in fc.keyframe_points: kp.interpolation = 'LINEAR'
@@ -380,8 +413,27 @@ TEMPI['traben'] = backe('traben', '16.asf', '16_35.amc', 70, 110)
 TEMPI['laufen'] = backe('laufen', '16.asf', '16_46.amc', 60, 100)
 TEMPI['schnell'] = backe('schnell', '127.asf', '127_08.amc', 55, 95)
 TEMPI['sprint'] = backe('sprint', '143.asf', '143_01.amc', 50, 90)
+
+# Schuss: Golfschwung (CMU 64_08, BVH) als Vorlage für Schlagschuss und Handgelenkschuss: Becken, Beine und Rumpf.
+# Phasen aus der Handbahn: Ansprechen (letzte Ruhe vor dem Ausholen), höchster Punkt, Treffpunkt (tiefste Hand danach), Ende.
+def phasen(asf, datei):
+    sk, F = lade(asf, datei)
+    H = np.array([(cmu_pose(sk, f)['lwrist'][2] + cmu_pose(sk, f)['rwrist'][2]) / 2 for f in F]); hy = H[:, 1]
+    v = np.r_[0, np.linalg.norm(np.diff(H, axis=0), axis=1)] * 120
+    oben = int(np.argmax(hy[:int(np.argmax(v))])); treffer = oben + int(np.argmin(hy[oben:oben + 120]))
+    ruhig = np.where(v[:oben] < 0.05)[0]; ansprechen = int(ruhig[-1]) if len(ruhig) else 0
+    ende = treffer + int(np.argmax(hy[treffer:treffer + 150]))
+    return ansprechen, oben, treffer, ende
+SCHUSS = {}
+for name, sp in (('schlag', False), ('schlagSp', True)):
+    an, ob, tr, en = phasen(None, '64_08.bvh'); a0 = max(0, an - 12); N = en + 6 - a0
+    backe(name, None, '64_08.bvh', 0, 0, einmal=(a0, N), spiegel=sp)
+    SCHUSS[name] = {k: round((f - a0) / 120.0, 4) for k, f in (('ansprechen', an), ('oben', ob), ('treffer', tr), ('ende', en))}
+    SCHUSS[name]['dauer'] = round((N - 1) / 120.0, 4)
+print('SCHUSS', SCHUSS)
 arm.animation_data.action = bpy.data.actions['stehen']
 arm['tempi'] = json.dumps(TEMPI)
+arm['schuss'] = json.dumps(SCHUSS)
 
 # ---------------------------------------------------------------- Export
 # Texturen verkleinern (Ladezeit im Browser); WebP behält den Alphakanal von Haaren, Brauen, Wimpern.
