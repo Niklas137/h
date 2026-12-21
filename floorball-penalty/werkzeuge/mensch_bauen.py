@@ -16,12 +16,14 @@ Beschaffung der Eingaben (Stand des Baus von modelle/spieler.glb):
                      127.asf, 127_08.amc, 143.asf, 143_01.amc
                      dazu 64_08.bvh (Golfschwung) aus der BVH-Fassung derselben Datenbank, z. B.
                      https://archive.org/download/cmu-mocap-master/cmu-mocap-master.zip/cmu-mocap-master%2Fdata%2F064%2F64_08.bvh
-                     sowie 64_14.bvh (Putt, für die Ballannahme), gleicher Pfad mit 64_14
+                     sowie 64_14.bvh (Putt, Ballannahme), 142_09.bvh und 79_69.bvh (Jubel); gleicher Pfad mit
+                     Ordner 064 → 142 bzw. 079
   Blender 4.2 LTS (headless, -b --factory-startup).
 Clips im GLB: stehen (111_28), gehen (16_32), traben (16_35), laufen (16_46), schnell (127_08), sprint (143_01);
 Tempo je Clip in extras.tempi des Knotens "Spieler" (m/s), Clips laufen auf der Stelle.
 Schuss-Clips schlag (64_08, Rechtshänder) und schlagSp (gespiegelt), Phasenzeiten (s) in extras.schuss.
 Annahme-Clips annahme (64_14, Putt-Ansprechhaltung) und annahmeSp (gespiegelt), Zeiten in extras.schuss.annahme.
+Jubel-Clips jubelSprung (142_09) und jubel (79_69, Schleife), Dauern in extras.schuss.jubel.
 """
 import sys, os, gzip, json, math
 import bpy, bmesh
@@ -324,7 +326,7 @@ def zyklus(sk, F, n_min, n_max):
             if best is None or d < best[0]: best = (d, a, N)
     return best
 
-def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30, einmal=None, spiegel=False):
+def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30, einmal=None, spiegel=False, sprung=False):
     """einmal=(start, länge): einmaliger Ablauf (Schuss) ohne Schleife; Becken bleibt relativ zum Startpunkt (Gewichtsverlagerung bleibt)."""
     sk, F = lade(asf, amc)
     if einmal:
@@ -396,11 +398,17 @@ def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30, einmal=None, spiegel
         # Bodenkontakt: in jedem Bild den tiefsten Fußpunkt (Ballen oder Knöchel) auf seine Ruhehöhe bringen,
         # damit die Füße trotz anderer Beinlängen des Darstellers auf dem Boden bleiben (kein Sprung in einem Schuss)
         ruhe_z = {n: arm_daten.bones[n].head_local.z for n in ('LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot')}
-        hb = arm.pose.bones['Hips']; sz = bpy.context.scene
+        # Mit Sprüngen (Jubel): eine feste Korrektur (Median über alle Bilder), sonst würde der Sprung weggerechnet
+        hb = arm.pose.bones['Hips']; sz = bpy.context.scene; K = []
         for k in range(schritte + 1):
             sz.frame_set(k + 1); bpy.context.view_layer.update()
-            korr = min(arm.pose.bones[n].head.z - z0 for n, z0 in ruhe_z.items())
+            K.append(min(arm.pose.bones[n].head.z - z0 for n, z0 in ruhe_z.items()))
+        fest = float(np.median(K))
+        for k in range(schritte + 1):
+            sz.frame_set(k + 1); bpy.context.view_layer.update()
+            korr = fest if sprung else K[k]
             hb.location = hb.location - REST['Hips'].inverted() @ Vector((0, 0, korr)); hb.keyframe_insert('location', frame=k + 1, group='Hips')
+        if sprung: print('BODEN', name, 'fest %.3f, Fuss über Boden max %.3f' % (fest, max(K) - fest))
     act['tempo'] = tempo
     for fc in act.fcurves:
         for kp in fc.keyframe_points: kp.interpolation = 'LINEAR'
@@ -442,6 +450,12 @@ for name, sp in (('annahme', False), ('annahmeSp', True)):
     ANNAHME[name] = {'ruhe': 0.0, 'auf': round((300 - a0) / 120.0, 4), 'oben': round((355 - a0) / 120.0, 4), 'dauer': round((N - 1) / 120.0, 4)}
 print('ANNAHME', ANNAHME)
 SCHUSS['annahme'] = ANNAHME['annahme']
+# Torjubel: Hocke und Freudensprung mit ausgebreiteten Armen (142_09 „Joy“), danach Arme hoch und Faust („Yes!“, 79_69
+# „very happy“, Anfang und Ende neutral, daher als Schleife spielbar)
+backe('jubelSprung', None, '142_09.bvh', 0, 0, einmal=(200, 141), sprung=True)
+backe('jubel', None, '79_69.bvh', 0, 0, einmal=(100, 621), sprung=True)
+SCHUSS['jubel'] = {'sprung': round(140 / 120.0, 4), 'jubel': round(620 / 120.0, 4), 'jubelStart': round(40 / 120.0, 4)}
+print('JUBEL', SCHUSS['jubel'])
 arm.animation_data.action = bpy.data.actions['stehen']
 arm['tempi'] = json.dumps(TEMPI)
 arm['schuss'] = json.dumps(SCHUSS)
