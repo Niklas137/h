@@ -17,13 +17,14 @@ Beschaffung der Eingaben (Stand des Baus von modelle/spieler.glb):
                      dazu 64_08.bvh (Golfschwung) aus der BVH-Fassung derselben Datenbank, z. B.
                      https://archive.org/download/cmu-mocap-master/cmu-mocap-master.zip/cmu-mocap-master%2Fdata%2F064%2F64_08.bvh
                      sowie 64_14.bvh (Putt, Ballannahme), 142_09.bvh und 79_69.bvh (Jubel); gleicher Pfad mit
-                     Ordner 064 → 142 bzw. 079
+                     Ordner 064 → 142 bzw. 079; 06_13.bvh (Dribbeln, Ordner 006)
   Blender 4.2 LTS (headless, -b --factory-startup).
 Clips im GLB: stehen (111_28), gehen (16_32), traben (16_35), laufen (16_46), schnell (127_08), sprint (143_01);
 Tempo je Clip in extras.tempi des Knotens "Spieler" (m/s), Clips laufen auf der Stelle.
 Schuss-Clips schlag (64_08, Rechtshänder) und schlagSp (gespiegelt), Phasenzeiten (s) in extras.schuss.
 Annahme-Clips annahme (64_14, Putt-Ansprechhaltung) und annahmeSp (gespiegelt), Zeiten in extras.schuss.annahme.
 Jubel-Clips jubelSprung (142_09) und jubel (79_69, Schleife), Dauern in extras.schuss.jubel.
+Dribbel-Clip dribbel (06_13, tiefer Laufschritt mit Ball, Schleife), Tempo in extras.tempi.
 """
 import sys, os, gzip, json, math
 import bpy, bmesh
@@ -326,11 +327,13 @@ def zyklus(sk, F, n_min, n_max):
             if best is None or d < best[0]: best = (d, a, N)
     return best
 
-def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30, einmal=None, spiegel=False, sprung=False):
+def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30, einmal=None, spiegel=False, sprung=False, fest=None):
     """einmal=(start, länge): einmaliger Ablauf (Schuss) ohne Schleife; Becken bleibt relativ zum Startpunkt (Gewichtsverlagerung bleibt)."""
     sk, F = lade(asf, amc)
     if einmal:
         a, N = einmal; fehler = 0
+    elif fest:                                                               # Zyklus mit vorgegebenem Start und Länge (Schleife)
+        a, N = fest; fehler = 0
     elif ruhe:
         sp = np.array([np.array(f['root'][0:3]) for f in F]); v = np.r_[0, np.linalg.norm(np.diff(sp[:, [0, 2]], axis=0), axis=1)]
         ruhig = set(i for i in range(len(F)) if all(v[max(0, i - 6):i + 6] < 0.02))
@@ -423,6 +426,9 @@ TEMPI['traben'] = backe('traben', '16.asf', '16_35.amc', 70, 110)
 TEMPI['laufen'] = backe('laufen', '16.asf', '16_46.amc', 60, 100)
 TEMPI['schnell'] = backe('schnell', '127.asf', '127_08.amc', 55, 95)
 TEMPI['sprint'] = backe('sprint', '143.asf', '143_01.amc', 50, 90)
+# Dribbeln: tiefer, vorgebeugter Laufschritt aus „low, fast free style dribble“ (CMU 06_13, BVH), gerader Abschnitt ab Bild 730,
+# zwei Schritte (112 Bilder, gesucht mit kleinster Abweichung zwischen Anfang und Ende)
+TEMPI['dribbel'] = backe('dribbel', None, '06_13.bvh', 0, 0, fest=(730, 112))
 
 # Schuss: Golfschwung (CMU 64_08, BVH) als Vorlage für Schlagschuss und Handgelenkschuss: Becken, Beine und Rumpf.
 # Phasen aus der Handbahn: Ansprechen (letzte Ruhe vor dem Ausholen), höchster Punkt, Treffpunkt (tiefste Hand danach), Ende.

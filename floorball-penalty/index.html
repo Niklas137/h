@@ -2816,7 +2816,7 @@ class RealFigur {
     this.add = {}; for (const c of R.annahmeClips()) { const a = this.mixer.clipAction(c, undefined, THREE.AdditiveAnimationBlendMode); a.play(); a.paused = true; a.setEffectiveWeight(0); this.add[c.name] = a; }
     if (!R.kalib) R.kalib = this.kalibrieren();
     const K = R.kalib;
-    this.gang = K.gang; this.arm = K.arm; this.bein = K.bein; this.kopfRuhe = K.kopfRuhe;
+    this.gang = K.gang; this.drib = K.dribbel; this.arm = K.arm; this.bein = K.bein; this.kopfRuhe = K.kopfRuhe;
     // Ruhelage aller Knochen: wird vor jeder Auswertung wiederhergestellt (Clips ohne Spur für einen Knochen sollen keine IK-Korrekturen erben)
     this.ruhe = K.ruhe.map(([n, p, q]) => [this.b[n], p, q]);
     this.ph = Math.random(); this.v = 0; this.tStehen = Math.random() * 4; this.fig = null; this.farbSig = '';
@@ -2916,9 +2916,17 @@ class RealFigur {
       let best = Infinity;
       for (let i = 0; i < 40; i++) { this.akt[g.n].time = i / 40 * g.d; this.mixer.update(0); this.obj.updateMatrixWorld(true); const y = fuss.getWorldPosition(_rv[0]).y; if (y < best) { best = y; g.off = i / 40; } }
     }
+    // Dribbelschritt (tiefer Lauf mit Ball): eigene Phasenlage, gleiche Bezugsphase (linker Fußaufsatz)
+    let dribbel = null;
+    if (this.akt.dribbel && R.tempi.dribbel) {
+      const d = this.akt.dribbel.getClip().duration; dribbel = { n: 'dribbel', v: R.tempi.dribbel, d, L: R.tempi.dribbel * d, off: 0 };
+      for (const n in this.akt) this.akt[n].setEffectiveWeight(n === 'dribbel' ? 1 : 0);
+      let best = Infinity;
+      for (let i = 0; i < 40; i++) { this.akt.dribbel.time = i / 40 * d; this.mixer.update(0); this.obj.updateMatrixWorld(true); const y = fuss.getWorldPosition(_rv[0]).y; if (y < best) { best = y; dribbel.off = i / 40; } }
+    }
     for (const n in this.akt) this.akt[n].setEffectiveWeight(0); this.mixer.update(0); this.obj.updateMatrixWorld(true);
     const lang = (a, b) => this.b[a].getWorldPosition(_rv[0]).distanceTo(this.b[b].getWorldPosition(_rv[1]));
-    return { gang,
+    return { gang, dribbel,
       arm: { L: [lang('LeftArm', 'LeftForeArm'), lang('LeftForeArm', 'LeftHand')], R: [lang('RightArm', 'RightForeArm'), lang('RightForeArm', 'RightHand')] },
       bein: { Left: [lang('LeftUpLeg', 'LeftLeg'), lang('LeftLeg', 'LeftFoot')], Right: [lang('RightUpLeg', 'RightLeg'), lang('RightLeg', 'RightFoot')] },
       ruhe: Object.values(this.b).map(k => [k.name, k.position.clone(), k.quaternion.clone()]),
@@ -3023,8 +3031,16 @@ class RealFigur {
     let L;
     if (ia < 0) { const ws = 1 - klemme(v / G[0].v, 0, 1); steh.setEffectiveWeight(ws); this.akt[G[0].n].setEffectiveWeight(1 - ws); L = G[0].L; }
     else { const a = G[ia], b = G[Math.min(ia + 1, G.length - 1)]; this.akt[a.n].setEffectiveWeight(1 - w); if (b !== a) this.akt[b.n].setEffectiveWeight(w); else this.akt[a.n].setEffectiveWeight(1); L = mix(a.L, b.L, w); }
+    // Mit Ball: tiefer, vorgebeugter Dribbelschritt (CMU 06_13), bis Trabtempo voll, darüber schwächer (sonst rutschen die Füße)
+    const D = this.drib, e0 = fig.ent;
+    const zielD = D && e0 && e0.kontrolle && Config.animation.realDribbel !== false ? 0.75 * glatt((v - 0.3) / 0.8) * (1 - 0.6 * klemme((v - 2.2) / 2.3, 0, 1)) : 0;
+    this.wd = daempf(this.wd || 0, zielD, 6, dt); if (this.wd < 0.002) this.wd = 0;
+    const wd = this.wd;
+    if (wd > 0) { for (const n in this.akt) if (n !== 'dribbel') this.akt[n].setEffectiveWeight(this.akt[n].getEffectiveWeight() * (1 - wd)); this.akt.dribbel.setEffectiveWeight(wd); L = mix(L, D.L, wd); }
+    else if (this.akt.dribbel) this.akt.dribbel.setEffectiveWeight(0);
     this.ph = (this.ph + dt * v / L) % 1;
     for (const g of G) this.akt[g.n].time = ((this.ph + g.off) % 1) * g.d;
+    if (D) this.akt.dribbel.time = ((this.ph + D.off) % 1) * D.d;
     this.tStehen += dt; steh.time = this.tStehen % steh.getClip().duration;
     const ws = this.schussClip(fig, dt), wj = this.jubelClip(fig, dt), wa = this.annahmeClip(fig, dt, Math.max(ws, wj));
     for (const [k, p, q] of this.ruhe) { k.position.copy(p); k.quaternion.copy(q); }
@@ -3056,12 +3072,12 @@ class RealFigur {
     // Rumpf: Vorlage und Seitneigung der bisherigen Figur übernehmen (Becken→Hals), auf drei Wirbel verteilt
     const pr = _rv[0].subVectors(J.hals.getWorldPosition(_rv[0]), J.becken.getWorldPosition(_rv[1]));
     const mr = _rv[2].subVectors(B.Neck.getWorldPosition(_rv[2]), B.LowerBack.getWorldPosition(_rv[3]));
-    _rq[0].setFromUnitVectors(mr.normalize(), pr.normalize()); _rq[2].identity().slerp(_rq[0], (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) / 3);   // im Schuss Rumpfhaltung aus der Aufnahme
+    _rq[0].setFromUnitVectors(mr.normalize(), pr.normalize()); _rq[2].identity().slerp(_rq[0], (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - 0.5 * wd) / 3);   // im Schuss Rumpfhaltung aus der Aufnahme
     for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
     // Mit Schläger zusätzlich vorgebeugt (tiefer Schwerpunkt, Hände am Schläger), im Sprint etwas mehr
     if (fig.schlaeger) {
       const vq = fig.wurzel.getWorldQuaternion(_rq[0]), achse = _rv[0].set(1, 0, 0).applyQuaternion(vq);
-      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v + (Config.animation.realVorlage ?? 0.22) * wStand) / 3 * (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj));
+      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v + (Config.animation.realVorlage ?? 0.22) * wStand) / 3 * (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - 0.6 * wd));
       for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
     }
     // Kopf: Blick wie die bisherige Figur (zum Ball)
