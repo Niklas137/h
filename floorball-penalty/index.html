@@ -2781,6 +2781,15 @@ const RealSpieler = {
     return this._p;
   },
   /** Annahme-Clips als additive Oberkörperschicht: Differenz zur Haltung im Stehen (erstes Bild), ohne Becken und Beine. */
+  /** Enttäuschung (CMU 79_71): nur Oberkörper (das rechte Bein der Aufnahme ist fehlerhaft); Becken und Beine kommen aus dem Stand. */
+  enttClips() {
+    if (this._entt) return this._entt;
+    const BEINE = /^(Hips|LHipJoint|RHipJoint|(Left|Right)(UpLeg|Leg|Foot|ToeBase))\./, e = this.clips.find(c => c.name === 'enttaeuscht'), st = this.clips.find(c => c.name === 'stehen');
+    if (!e || !st) return (this._entt = []);
+    const o = e.clone(), b = st.clone(); o.name = 'enttaeuscht'; b.name = 'stehenBeine';
+    o.tracks = o.tracks.filter(t => !BEINE.test(t.name)); b.tracks = b.tracks.filter(t => BEINE.test(t.name));
+    return (this._entt = [o, b]);
+  },
   annahmeClips() {
     if (this._annahme) return this._annahme;
     const OBEN = ['LowerBack', 'Spine', 'Spine1', 'Neck', 'Neck1', 'Head', 'LeftShoulder', 'RightShoulder'], ref = this.clips.find(c => c.name === 'stehen');
@@ -2811,7 +2820,7 @@ class RealFigur {
     // eigene Materialien für Teamfarben, Hautton und Haarfarbe
     this.mats = {};
     for (const m of this.netze) { const n = m.material.name; if (['Trikot', 'Hose', 'Haut', 'Haare', 'Brauen'].includes(n)) { m.material = m.material.clone(); m.material.name = n; } this.mats[n] = m.material; }
-    this.akt = {}; for (const c of R.clips) { if (/^annahme/.test(c.name)) continue; const a = this.mixer.clipAction(c); a.play(); a.paused = true; a.setEffectiveWeight(0); this.akt[c.name] = a; }
+    this.akt = {}; for (const c of [...R.clips.filter(c => c.name !== 'enttaeuscht'), ...R.enttClips()]) { if (/^annahme/.test(c.name)) continue; const a = this.mixer.clipAction(c); a.play(); a.paused = true; a.setEffectiveWeight(0); this.akt[c.name] = a; }
     // Ballannahme (Putt-Ansprechhaltung): additiv über dem Gang, nur Oberkörper – die Beine laufen weiter
     this.add = {}; for (const c of R.annahmeClips()) { const a = this.mixer.clipAction(c, undefined, THREE.AdditiveAnimationBlendMode); a.play(); a.paused = true; a.setEffectiveWeight(0); this.add[c.name] = a; }
     if (!R.kalib) R.kalib = this.kalibrieren();
@@ -2891,6 +2900,21 @@ class RealFigur {
     S.setEffectiveWeight(wj * ws); S.time = klemme(jt / Ds, 0, 1) * S.getClip().duration;
     J.setEffectiveWeight(wj * (1 - ws)); J.time = (((I.jubelStart + Math.max(0, jt - (Ds - ueb))) % I.jubel) / I.jubel) * J.getClip().duration;
     return wj;
+  }
+  /** Enttäuschung nach Fehlschuss oder Parade (CMU 79_71 „sad“): Kopf sinkt, Schultern fallen, Hand an die Stirn; der Schläger hängt
+   *  in der linken Hand. Oberkörper aus der Aufnahme, Becken und Beine aus dem Stand. Abschalten: Config.animation.realEnttaeuscht = false. */
+  enttClip(fig, dt) {
+    const e = fig.ent, I = RealSpieler.schussInfo && RealSpieler.schussInfo.enttaeuscht, A = this.akt, O = A.enttaeuscht, B = A.stehenBeine;
+    if (!O || !B) return 0;
+    const an = !!(e && I && Config.animation.realEnttaeuscht !== false && e.zustand === 'enttaeuscht');
+    this.we = daempf(this.we || 0, an ? 1 : 0, an ? 5 : 6, dt);
+    if (this.we < 0.002) { this.we = 0; O.setEffectiveWeight(0); B.setEffectiveWeight(0); return 0; }
+    if (an) this.et = Math.max(0, (e.tZustand || 0) - 0.15); else this.et = (this.et || 0) + dt;
+    const we = this.we;
+    for (const n in A) if (n !== 'enttaeuscht' && n !== 'stehenBeine') A[n].setEffectiveWeight(A[n].getEffectiveWeight() * (1 - we));
+    O.setEffectiveWeight(we); O.time = klemme(this.et / I.dauer, 0, 1) * O.getClip().duration;
+    B.setEffectiveWeight(we); B.time = A.stehen.time;
+    return we;
   }
   /** Trikot mit Teammuster, Name und Nummern (eigene Textur je Spieler); abschaltbar mit Config.animation.realNummern = false. */
   trikotSetzen(fig) {
@@ -3042,7 +3066,7 @@ class RealFigur {
     for (const g of G) this.akt[g.n].time = ((this.ph + g.off) % 1) * g.d;
     if (D) this.akt.dribbel.time = ((this.ph + D.off) % 1) * D.d;
     this.tStehen += dt; steh.time = this.tStehen % steh.getClip().duration;
-    const ws = this.schussClip(fig, dt), wj = this.jubelClip(fig, dt), wa = this.annahmeClip(fig, dt, Math.max(ws, wj));
+    const ws = this.schussClip(fig, dt), wj = this.jubelClip(fig, dt), we = this.enttClip(fig, dt), wa = this.annahmeClip(fig, dt, Math.max(ws, wj, we));
     for (const [k, p, q] of this.ruhe) { k.position.copy(p); k.quaternion.copy(q); }
     this.mixer.update(0);
     this.obj.scale.setScalar(fig.groesse || 1);
@@ -3059,9 +3083,9 @@ class RealFigur {
     this.polQ = ws > 0.001 ? wqK : null;   // Ellbogen-Pole drehen im Schuss mit dem Körper
     // Bereitschaftshaltung: Becken tiefer, Knie gebeugt (Bein-IK hält die Füße der Aufnahme am Boden); im Lauf nur leicht
     if (fig.schlaeger) {
-      const tief = ((Config.animation.realHocke ?? 0.13) * wStand + 0.03 * (1 - wStand)) * (1 - 0.85 * ws) * (1 - wj) + 0.04 * wa, sk = this.obj.scale.x;   // Annahme: etwas tiefer   // im Schuss bringt der Clip seine eigene Hocke mit
+      const tief = ((Config.animation.realHocke ?? 0.13) * wStand + 0.03 * (1 - wStand)) * (1 - 0.85 * ws) * (1 - wj) * (1 - we) + 0.04 * wa, sk = this.obj.scale.x;   // Annahme: etwas tiefer   // im Schuss bringt der Clip seine eigene Hocke mit
       const fuss = ['Left', 'Right'].map(l => ({ l, p: B[l + 'Foot'].getWorldPosition(new V3()), q: B[l + 'Foot'].getWorldQuaternion(new Q4()) }));
-      const hp = B.Hips.getWorldPosition(new V3()); hp.y -= tief; hp.addScaledVector(new V3(0, 0, 1).applyQuaternion(wq), -0.04 * wStand * (1 - ws) * (1 - wj));   // Gesäß etwas zurück
+      const hp = B.Hips.getWorldPosition(new V3()); hp.y -= tief; hp.addScaledVector(new V3(0, 0, 1).applyQuaternion(wq), -0.04 * wStand * (1 - ws) * (1 - wj) * (1 - we));   // Gesäß etwas zurück
       B.Hips.parent.worldToLocal(hp); B.Hips.position.copy(hp); B.Hips.updateMatrixWorld(true);
       for (const f of fuss) {
         const knie = B[f.l + 'Leg'].getWorldPosition(new V3()).add(new V3(f.l === 'Left' ? 0.06 : -0.06, 0, 0.5).applyQuaternion(wqK));
@@ -3072,20 +3096,20 @@ class RealFigur {
     // Rumpf: Vorlage und Seitneigung der bisherigen Figur übernehmen (Becken→Hals), auf drei Wirbel verteilt
     const pr = _rv[0].subVectors(J.hals.getWorldPosition(_rv[0]), J.becken.getWorldPosition(_rv[1]));
     const mr = _rv[2].subVectors(B.Neck.getWorldPosition(_rv[2]), B.LowerBack.getWorldPosition(_rv[3]));
-    _rq[0].setFromUnitVectors(mr.normalize(), pr.normalize()); _rq[2].identity().slerp(_rq[0], (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - 0.5 * wd) / 3);   // im Schuss Rumpfhaltung aus der Aufnahme
+    _rq[0].setFromUnitVectors(mr.normalize(), pr.normalize()); _rq[2].identity().slerp(_rq[0], (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - we) * (1 - 0.5 * wd) / 3);   // im Schuss Rumpfhaltung aus der Aufnahme
     for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
     // Mit Schläger zusätzlich vorgebeugt (tiefer Schwerpunkt, Hände am Schläger), im Sprint etwas mehr
     if (fig.schlaeger) {
       const vq = fig.wurzel.getWorldQuaternion(_rq[0]), achse = _rv[0].set(1, 0, 0).applyQuaternion(vq);
-      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v + (Config.animation.realVorlage ?? 0.22) * wStand) / 3 * (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - 0.6 * wd));
+      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v + (Config.animation.realVorlage ?? 0.22) * wStand) / 3 * (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - we) * (1 - 0.6 * wd));
       for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
     }
     // Kopf: Blick wie die bisherige Figur (zum Ball)
-    _rq[0].copy(J.kopf.getWorldQuaternion(_rq[0])).multiply(this.kopfRuhe); B.Head.getWorldQuaternion(_rq[1]); setzeWeltQuat(B.Head, _rq[1].slerp(_rq[0], 0.85 * (1 - wj)));
+    _rq[0].copy(J.kopf.getWorldQuaternion(_rq[0])).multiply(this.kopfRuhe); B.Head.getWorldQuaternion(_rq[1]); setzeWeltQuat(B.Head, _rq[1].slerp(_rq[0], 0.85 * (1 - wj) * (1 - we)));
     if (fig.schlaeger) {
       const obenH = fig.s < 0 ? 'L' : 'R', untenH = obenH === 'L' ? 'R' : 'L';
       const ferse = fig.ferse, top = fig.schaftTop, alt = _rv[6].subVectors(top, ferse), Ls = alt.length();
-      const armAuf = wj > 0.001 ? ['Left', 'Right'].flatMap(l => ['Arm', 'ForeArm', 'Hand'].map(k => [B[l + k], B[l + k].quaternion.clone()])) : null;   // Jubel: Arme der Aufnahme
+      const wArm = Math.max(wj, we), armAuf = wArm > 0.001 ? ['Left', 'Right'].flatMap(l => ['Arm', 'ForeArm', 'Hand'].map(k => [B[l + k], B[l + k].quaternion.clone()])) : null;   // Jubel: Arme der Aufnahme
       // obere Hand an ihre Griffstelle, der Schaft zeigt danach von der Kelle zur tatsächlichen oberen Hand
       // Griffstellen relativ zur Schulter übertragen: die bisherige Figur steht geduckter, ihre Schultern liegen tiefer und weiter vorn
       const vorn = _rv[5].set(0, 0, 1).applyQuaternion(fig.wurzel.getWorldQuaternion(_rq[2])), mitte = B.Spine.getWorldPosition(_rv[6]);
@@ -3118,7 +3142,7 @@ class RealFigur {
       this.armIK(untenH, ziel, this.pol(untenH, _rv[3], 0.45));
       // beide Hände quer zum tatsächlichen Schaft: Finger senkrecht zum Schaft, damit die Faust ihn umschließt
       for (const n of [obenH, untenH]) this.umSchaft(n, dir);
-      if (armAuf) this.jubelSchlaeger(armAuf, obenH, wj, Ls);
+      if (armAuf) this.jubelSchlaeger(armAuf, we > wj ? 'L' : obenH, wArm, Ls);   // Enttäuschung: Schläger hängt in der linken Hand
     }
     this.polQ = null;
     this.obj.updateMatrixWorld(true);

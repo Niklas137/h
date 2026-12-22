@@ -17,13 +17,14 @@ Beschaffung der Eingaben (Stand des Baus von modelle/spieler.glb):
                      dazu 64_08.bvh (Golfschwung) aus der BVH-Fassung derselben Datenbank, z. B.
                      https://archive.org/download/cmu-mocap-master/cmu-mocap-master.zip/cmu-mocap-master%2Fdata%2F064%2F64_08.bvh
                      sowie 64_14.bvh (Putt, Ballannahme), 142_09.bvh und 79_69.bvh (Jubel); gleicher Pfad mit
-                     Ordner 064 → 142 bzw. 079; 06_13.bvh (Dribbeln, Ordner 006)
+                     Ordner 064 → 142 bzw. 079; 06_13.bvh (Dribbeln, Ordner 006); 79_71.bvh (Enttäuschung, Ordner 079)
   Blender 4.2 LTS (headless, -b --factory-startup).
 Clips im GLB: stehen (111_28), gehen (16_32), traben (16_35), laufen (16_46), schnell (127_08), sprint (143_01);
 Tempo je Clip in extras.tempi des Knotens "Spieler" (m/s), Clips laufen auf der Stelle.
 Schuss-Clips schlag (64_08, Rechtshänder) und schlagSp (gespiegelt), Phasenzeiten (s) in extras.schuss.
 Annahme-Clips annahme (64_14, Putt-Ansprechhaltung) und annahmeSp (gespiegelt), Zeiten in extras.schuss.annahme.
 Jubel-Clips jubelSprung (142_09) und jubel (79_69, Schleife), Dauern in extras.schuss.jubel.
+Enttäuschung enttaeuscht (79_71, nur Oberkörper im Spiel), Dauer in extras.schuss.enttaeuscht.
 Dribbel-Clip dribbel (06_13, tiefer Laufschritt mit Ball, Schleife), Tempo in extras.tempi.
 """
 import sys, os, gzip, json, math
@@ -462,6 +463,10 @@ backe('jubelSprung', None, '142_09.bvh', 0, 0, einmal=(200, 141), sprung=True)
 backe('jubel', None, '79_69.bvh', 0, 0, einmal=(100, 621), sprung=True)
 SCHUSS['jubel'] = {'sprung': round(140 / 120.0, 4), 'jubel': round(620 / 120.0, 4), 'jubelStart': round(40 / 120.0, 4)}
 print('JUBEL', SCHUSS['jubel'])
+# Enttäuschung nach Fehlschuss: Kopf sinkt, Schultern fallen, Hand an Stirn und Gesicht („sad“, CMU 79_71, BVH), Bild 60–720.
+# Das rechte Bein ist in dieser Aufnahme fehlerhaft (Fuß 0,49 m seitlich bei gestrecktem Knie); im Spiel wirkt nur der Oberkörper.
+backe('enttaeuscht', None, '79_71.bvh', 0, 0, einmal=(60, 661))
+SCHUSS['enttaeuscht'] = {'dauer': round(660 / 120.0, 4)}
 arm.animation_data.action = bpy.data.actions['stehen']
 arm['tempi'] = json.dumps(TEMPI)
 arm['schuss'] = json.dumps(SCHUSS)
