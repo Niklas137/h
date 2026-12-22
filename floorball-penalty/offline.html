@@ -2926,15 +2926,16 @@ class RealFigur {
     J.setEffectiveWeight(wj * (1 - ws)); J.time = (((I.jubelStart + Math.max(0, jt - (Ds - ueb))) % I.jubel) / I.jubel) * J.getClip().duration;
     return wj;
   }
-  /** Enttäuschung nach Fehlschuss oder Parade (CMU 79_71 „sad“): Kopf sinkt, Schultern fallen, Hand an die Stirn; der Schläger hängt
+  /** Enttäuschung nach Fehlschuss, Parade oder Gegentor im Spiel 5 gegen 5 (CMU 79_71 „sad“): Kopf sinkt, Schultern fallen, Hand an die Stirn; der Schläger hängt
    *  in der linken Hand. Oberkörper aus der Aufnahme, Becken und Beine aus dem Stand. Abschalten: Config.animation.realEnttaeuscht = false. */
   enttClip(fig, dt) {
     const e = fig.ent, I = RealSpieler.schussInfo && RealSpieler.schussInfo.enttaeuscht, A = this.akt, O = A.enttaeuscht, B = A.stehenBeine;
     if (!O || !B) return 0;
     const an = !!(e && I && Config.animation.realEnttaeuscht !== false && e.zustand === 'enttaeuscht');
+    if (an && !this.eAktiv) { this.eAktiv = true; this.eVerz = 0.15 + Math.random() * 0.3; } else if (!an) this.eAktiv = false;   // jeder leicht versetzt (Gegentor im Spiel)
     this.we = daempf(this.we || 0, an ? 1 : 0, an ? 5 : 6, dt);
     if (this.we < 0.002) { this.we = 0; O.setEffectiveWeight(0); B.setEffectiveWeight(0); return 0; }
-    if (an) this.et = Math.max(0, (e.tZustand || 0) - 0.15); else this.et = (this.et || 0) + dt;
+    if (an) this.et = Math.max(0, (e.tZustand || 0) - this.eVerz); else this.et = (this.et || 0) + dt;
     const we = this.we;
     for (const n in A) if (n !== 'enttaeuscht' && n !== 'stehenBeine') A[n].setEffectiveWeight(A[n].getEffectiveWeight() * (1 - we));
     O.setEffectiveWeight(we); O.time = klemme(this.et / I.dauer, 0, 1) * O.getClip().duration;
@@ -6199,7 +6200,7 @@ const Match = {
     this.letzterSchussStat = null;
     this.ts[team].tore++; if (ueberzahl) this.ts[team].ppTore++; if (this.gs[gegen]) this.gs[gegen].gegentore++;
     this.rs[team][this.mehrheitsReihe(team)].tf++; this.rs[gegen][this.mehrheitsReihe(gegen)].tg++;
-    for (const e of this.ents) { e.s.kontrolle = false; if (e.team === team && e.s.daten.name === name) e.s.setzeZustand('jubel'); e.s.mimikEreignis = { name: e.team === team ? 'freude' : 'frust', t: 2.6 }; }
+    for (const e of this.ents) { e.s.kontrolle = false; if (e.team === team && e.s.daten.name === name) e.s.setzeZustand('jubel'); else if (e.team !== team) e.s.setzeZustand('enttaeuscht');   /* Gegentor: Enttäuschung bis zum Anspiel */ e.s.mimikEreignis = { name: e.team === team ? 'freude' : 'frust', t: 2.6 }; }
     const T = this.teams[team];
     HUD.banner(`${t('tor_banner')}<small>${esc(name)} · ${esc(T.kuerzel)}</small>`, 'neon'); Ton.jubel(1); Ton.horn(); Kam.wackel = 1;
     Spiel.jubelZiel.set(team === 'A' ? 1 : 0.05, team === 'B' ? 1 : 0.05, 0.5); Spiel.jubelBis = performance.now() + 3200; halle.ledBlitz(team === 'B' && this.alt ? T.sekundaer : T.primaer, 2.8);
