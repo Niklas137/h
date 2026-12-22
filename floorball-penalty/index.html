@@ -3171,7 +3171,7 @@ class RealFigur {
     this.polQ = ws > 0.001 ? wqK : null;   // Ellbogen-Pole drehen im Schuss mit dem Körper
     // Bereitschaftshaltung: Becken tiefer, Knie gebeugt (Bein-IK hält die Füße der Aufnahme am Boden); im Lauf nur leicht
     if (fig.schlaeger) {
-      const tief = ((Config.animation.realHocke ?? 0.13) * wStand + 0.03 * (1 - wStand)) * (1 - 0.85 * ws) * (1 - wj) * (1 - we) + 0.04 * wa, sk = this.obj.scale.x;   // Annahme: etwas tiefer   // im Schuss bringt der Clip seine eigene Hocke mit
+      const tief = ((Config.animation.realHocke ?? 0.18) * wStand + 0.03 * (1 - wStand)) * (1 - 0.85 * ws) * (1 - wj) * (1 - we) + 0.04 * wa, sk = this.obj.scale.x;   // Annahme: etwas tiefer   // im Schuss bringt der Clip seine eigene Hocke mit
       const fuss = ['Left', 'Right'].map(l => ({ l, p: B[l + 'Foot'].getWorldPosition(new V3()), q: B[l + 'Foot'].getWorldQuaternion(new Q4()) }));
       const hp = B.Hips.getWorldPosition(new V3()); hp.y -= tief; hp.addScaledVector(new V3(0, 0, 1).applyQuaternion(wq), -0.04 * wStand * (1 - ws) * (1 - wj) * (1 - we));   // Gesäß etwas zurück
       B.Hips.parent.worldToLocal(hp); B.Hips.position.copy(hp); B.Hips.updateMatrixWorld(true);
@@ -3191,7 +3191,7 @@ class RealFigur {
     // Mit Schläger zusätzlich vorgebeugt (tiefer Schwerpunkt, Hände am Schläger), im Sprint etwas mehr
     if (fig.schlaeger) {
       const vq = fig.wurzel.getWorldQuaternion(_rq[0]), achse = _rv[0].set(1, 0, 0).applyQuaternion(vq);
-      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v + (Config.animation.realVorlage ?? 0.22) * wStand) / 3 * (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - we) * (1 - 0.6 * wd));
+      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v + (Config.animation.realVorlage ?? 0.55) * wStand) / 3 * (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - we) * (1 - 0.6 * wd));
       for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
     }
     // Kopf: Blick wie die bisherige Figur (zum Ball)
@@ -3210,6 +3210,14 @@ class RealFigur {
         const hz = B.Hips.getWorldPosition(new V3()).add(_rv[7].set(obenH === 'L' ? 0.1 : -0.1, -0.02, 0.2).applyQuaternion(wq));
         obenZiel.lerp(hz, wStand);
       }
+      // Floorball-Haltung: die obere Hand führt den Schaft an der Hüfte (seitlich, leicht vor dem Körper), so liegt der Schläger schräg
+      // nach vorn statt senkrecht wie ein Spazierstock; im Schuss, Jubel und bei Enttäuschung nicht
+      const wH = (Config.animation.realHueftGriff ?? 0.85) * (1 - ws) * (1 - wj) * (1 - we);
+      if (wH > 0.001) {
+        const HG = Config.animation.realHueftPunkt || [0.15, -0.04, 0.12];
+        const hz = B.Hips.getWorldPosition(new V3()).add(_rv[7].set(obenH === 'L' ? HG[0] : -HG[0], HG[1], HG[2]).applyQuaternion(wq));
+        obenZiel.lerp(hz, wH);
+      }
       // Schuss: Griff aus der Aufnahme – Richtung von der Kelle zu den Händen des Golfschwungs, obere Hand im Griffabstand am Schaft
       if (ws > 0.001) {
         const hm = B.LeftHand.getWorldPosition(_rv[2]).add(B.RightHand.getWorldPosition(_rv[3])).multiplyScalar(0.5);
@@ -3225,7 +3233,7 @@ class RealFigur {
       this.greife(obenH, ferse.clone().addScaledVector(dir, Ls - 0.05), dir, this.pol(obenH, new V3(), PO[2], PO[0], PO[1]));
       if (this.fingerInfo(obenH)) { dir.subVectors(this.faustMitte(obenH), ferse).normalize(); _rq[0].setFromUnitVectors(ACHSE_Y, dir); setzeWeltQuat(fig.schaftObj, _rq[0]); }   // Schaft durch die tatsächliche obere Faust
       // untere Hand: gewünschte Stelle am Schaft; liegt sie außer Reichweite, rückt sie zur schulternächsten Stelle des Schafts
-      const lU = untenH === 'L' ? 'Left' : 'Right', schU = B[lU + 'Arm'].getWorldPosition(new V3()), reich = (this.arm[untenH][0] + this.arm[untenH][1]) * this.obj.scale.x * 0.97;
+      const lU = untenH === 'L' ? 'Left' : 'Right', schU = B[lU + 'Arm'].getWorldPosition(new V3()), reich = ((this.arm[untenH][0] + this.arm[untenH][1]) * 0.97 + 0.07) * this.obj.scale.x;   // bis zur Faustmitte; was trotzdem nicht reicht, fängt die Nachkorrektur unten ab
       const wunschT = klemme(mix(Math.min(untenZiel.sub(ferse).dot(dir), mix(Ls, Ls - 0.36, Math.max(wStand, 0.6))), Ls - 0.42, ws), 0.25, Ls - 0.15);   // Handabstand am Schaft mindestens rund 22–36 cm   // im Schuss rund 36 cm unter der oberen Hand
       // Kandidaten entlang des Schafts: erreichbar, vor der Körperfront (sonst sticht der Unterarm durch den Rumpf), möglichst nah an der Wunschstelle
       let tU = wunschT, best = -Infinity;
@@ -3856,7 +3864,7 @@ class Schuetze {
       hoehe = s.ballKontakt[1];
     } else if (this.zustand === 'taeuschung') {
       const f = glatt(this.tZustand / 0.25); lat = this.ballSeite * mix(0.3, 0.26, f); vor = mix(0.48, 0.55, f);
-    } else if (this.zustand === 'bereit') { lat = this.s * 0.12; vor = 0.55; }
+    } else if (this.zustand === 'bereit') { lat = this.s * 0.12; vor = 0.55 + (Config.animation.ballVorZusatz ?? 0.12); }
     else if (this.annahmeT >= 0) {
       // Abfedern: Ball und Blatt geben gemeinsam nach (exponentiell, Anfangstempo = Relativtempo des Balls), Ball senkt sich auf den Boden
       // Rechnung relativ zur Spielerposition ohne Drehung: dreht sich der Spieler zum Ball, schleudert das den Ball nicht mit
@@ -3875,7 +3883,7 @@ class Schuetze {
       if (u >= 1) { this.annahmeT = -1; this.dribbelPhase = Math.asin(klemme((lat - this.s * 0.05) / 0.22, -1, 1)); this.uebergang = { t: 0, x: wx, z: wz, y: hoehe }; }
     } else {
       this.dribbelPhase += dt * Math.PI * 2 * (1.0 + sp * 0.2);
-      lat = 0.22 * Math.sin(this.dribbelPhase) + this.s * 0.05; vor = 0.5 + Math.min(0.15, sp * 0.03);
+      lat = 0.22 * Math.sin(this.dribbelPhase) + this.s * 0.05; vor = 0.5 + (Config.animation.ballVorZusatz ?? 0.12) + Math.min(0.15, sp * 0.03);   // Ball weiter vorn: Schläger schräg wie im echten Floorball
       if (this.schutzW > 0.02) { lat = mix(lat, -this.schutzSeite * 0.32, this.schutzW * 0.8); vor = mix(vor, 0.42, this.schutzW * 0.5); }   // Ball weg vom Gegner
       this.dribbelDir = Math.cos(this.dribbelPhase) >= 0 ? 1 : -1;
       // Nach der Annahme weich in die Dribbelbahn (statt mit Höchsttempo dorthin zu springen)
