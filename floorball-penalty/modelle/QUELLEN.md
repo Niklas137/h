@@ -10,4 +10,4 @@ Gebaut mit `../werkzeuge/mensch_bauen.py` (Blender 4.2, Aufruf und Beschaffung d
 
 Danksagung, wie von der CMU-Datenbank erbeten: *The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.*
 
-Die Haut behält 2048 px, die übrigen Texturen sind auf höchstens 1024 px verkleinert (alle als WebP, Qualität 90); die Clips sind auf 30 Bilder/s gebacken und laufen auf der Stelle.
+Körper, Trikot, Hose und Schuhe sind einmal unterteilt (Catmull-Clark, glatte Kanten statt Treppen; Haare und Augen nicht). Die Haut behält 2048 px, die übrigen Texturen sind auf höchstens 1024 px verkleinert (alle als WebP, Qualität 90); die Clips sind auf 30 Bilder/s gebacken und laufen auf der Stelle.

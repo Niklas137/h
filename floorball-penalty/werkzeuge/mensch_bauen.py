@@ -501,6 +501,18 @@ arm['tempi'] = json.dumps(TEMPI); arm['perioden'] = json.dumps(PERIODEN)
 arm['schuss'] = json.dumps(SCHUSS)
 
 # ---------------------------------------------------------------- Export
+# Glatte Oberflächen: Körper und Kleidung einmal unterteilen (Catmull-Clark, vor dem Skelett angewandt; Gewichte und UVs werden
+# mit interpoliert). Ohne das zeigen Ärmel, Saum und Gesicht im Bild Treppen an den Kanten. Haare, Augen, Brauen, Wimpern bleiben.
+UNTERTEILT = []
+for ob in [o for o in bpy.data.objects if o.type == 'MESH']:
+    if any(k in ob.name.lower() for k in ('haar', 'auge', 'braue', 'wimper')): continue
+    m = ob.modifiers.new('Glatt', 'SUBSURF'); m.levels = 1; m.render_levels = 1; m.uv_smooth = 'PRESERVE_BOUNDARIES'
+    bpy.context.view_layer.objects.active = ob
+    with bpy.context.temp_override(object=ob, active_object=ob):
+        bpy.ops.object.modifier_move_to_index(modifier='Glatt', index=0); bpy.ops.object.modifier_apply(modifier='Glatt')
+    UNTERTEILT.append((ob.name, len(ob.data.vertices)))
+print('UNTERTEILT', UNTERTEILT)
+
 # Texturen verkleinern (Ladezeit im Browser); WebP behält den Alphakanal von Haaren, Brauen, Wimpern.
 for im in bpy.data.images:
     if not im.size[0]: continue
