@@ -158,6 +158,19 @@ for n in reihen:
     if (eb.tail - eb.head).length < 1e-4: eb.tail = eb.head + Vector((0, 0, 0.02))
     eb.roll = b['roll']
     if b['parent']: eb.parent = arm_daten.edit_bones[b['parent']]; eb.use_connect = False
+# Fingerknochen aus dem MakeHuman-Standardskelett (je Finger drei Glieder): Das CMU-Skelett hat nur einen starren Fingerknochen
+# je Hand, damit lässt sich keine Faust um den Schläger formen. Namen: LeftF2_1 = linke Hand, Zeigefinger, Grundglied.
+RIG_D = json.load(open(os.path.join(MH, 'rigs', 'standard', 'rig.default.json')))
+GEW_D = json.load(open(os.path.join(MH, 'rigs', 'standard', 'weights.default.json')))['weights']
+FINGER = {}
+for sd, seite in (('L', 'Left'), ('R', 'Right')):
+    for f in range(1, 6):
+        for g in range(1, 4):
+            q = RIG_D['finger%d-%d.%s' % (f, g, sd)]; n = '%sF%d_%d' % (seite, f, g); FINGER['finger%d-%d.%s' % (f, g, sd)] = n
+            eb = arm_daten.edit_bones.new(n); eb.head = pos(q['head']); eb.tail = pos(q['tail']); eb.roll = q['roll']
+            if (eb.tail - eb.head).length < 1e-4: eb.tail = eb.head + Vector((0, 0, 0.01))
+            eb.parent = arm_daten.edit_bones['%sF%d_%d' % (seite, f, g - 1)] if g > 1 else arm_daten.edit_bones[seite + ('Hand' if f == 1 else 'FingerBase')]
+            eb.use_connect = False
 bpy.ops.object.mode_set(mode='OBJECT')
 
 # ---------------------------------------------------------------- Proxies (Kleidung, Haare, Augen …)
@@ -190,10 +203,24 @@ def passe(d):
     P = np.array([sum(w * V[r] for r, w in zip(rs, ws)) + np.array(off) * s for rs, ws, off in d['refs']])
     return P
 
-KNOCHEN = list(RIG.keys())
+KNOCHEN = list(RIG.keys()) + list(FINGER.values())
 basis_gew = {}
 for kn, liste in GEW.items():
     for vi, w in liste: basis_gew.setdefault(vi, {})[kn] = basis_gew.get(vi, {}).get(kn, 0) + w
+# Handgewichte aus dem Standardskelett: Finger auf ihre Glieder, Mittelhand auf FingerBase, Handwurzel auf Hand.
+# Der Anteil des Unterarms (Übergang am Handgelenk) bleibt wie im CMU-Skelett.
+hand_d = {}
+for kn, liste in GEW_D.items():
+    sd = kn[-1]; seite = {'L': 'Left', 'R': 'Right'}.get(sd)
+    if not seite or not kn[:-2].startswith(('finger', 'metacarpal', 'wrist')): continue
+    ziel = FINGER.get(kn) or (seite + 'FingerBase' if kn.startswith('metacarpal') else seite + 'Hand')
+    for vi, w in liste: hand_d.setdefault(vi, {})[ziel] = hand_d.setdefault(vi, {}).get(ziel, 0) + w
+for vi, hd in hand_d.items():
+    g = basis_gew.setdefault(vi, {}); hk = [k for k in g if k.endswith(('Hand', 'FingerBase', 'HandFinger1', 'Thumb'))]
+    h = sum(g[k] for k in hk) if hk else (1.0 - sum(g.values()) if g else 1.0); s_ = sum(hd.values())
+    if s_ <= 0 or h <= 1e-4: continue
+    for k in hk: del g[k]
+    for k, w in hd.items(): g[k] = g.get(k, 0) + w * h / s_
 
 def gewichte_proxy(d):
     out = []
@@ -478,8 +505,8 @@ arm['schuss'] = json.dumps(SCHUSS)
 for im in bpy.data.images:
     if not im.size[0]: continue
     n = im.name.lower()
-    ziel = 256 if 'eye' in n and 'brow' not in n and 'lash' not in n else 512 if ('brow' in n or 'lash' in n or 'shoes' in n) else 1024
+    ziel = 256 if 'eye' in n and 'brow' not in n and 'lash' not in n else 512 if ('brow' in n or 'lash' in n or 'shoes' in n) else 2048 if 'skinned' in n else 1024   # Haut in voller Auflösung (Gesicht in Nahaufnahmen)
     if im.size[0] > ziel: im.scale(ziel, max(1, round(im.size[1] * ziel / im.size[0])))
 bpy.ops.export_scene.gltf(filepath=ZIEL, export_format='GLB', export_animation_mode='ACTIONS', export_extras=True, export_image_format='WEBP',
-                          export_image_quality=82, export_skins=True, export_all_influences=False, export_apply=False, export_yup=True)
+                          export_image_quality=90, export_skins=True, export_all_influences=False, export_apply=False, export_yup=True)
 print('FERTIG', ZIEL, os.path.getsize(ZIEL))

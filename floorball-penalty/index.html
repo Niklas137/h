@@ -1772,7 +1772,7 @@ function texMerken(key, erzeuge) {
   return t;
 }
 /* Große Figurentexturen (Trikot, Gesicht) unterhalb der Stufe „hoch“ mit halber Kantenlänge: spart Speicher auf Mobilgeräten */
-const texSkala = () => Config.grafik.qualitaet === 'hoch' ? 1 : 0.5;
+const texSkala = () => Config.grafik.qualitaet === 'niedrig' ? 0.5 : 1;   // Trikots, Nummern, Werbung: volle Auflösung ab Stufe „mittel“
 function leinwandS(W, H) { const k = texSkala(), [c, g] = leinwand(Math.round(W * k), Math.round(H * k)); g.scale(k, k); return [c, g]; }
 /* Geometrien werden einmal erzeugt und von allen Figuren geteilt (Spieler, Vorschau, Siegerehrung) */
 const _geoCache = new Map();
@@ -2981,9 +2981,7 @@ class RealFigur {
     const zeig = new V3(0, -1, 0).applyQuaternion(J['hand' + n].getWorldQuaternion(new Q4()));
     const fb = this.b[l + 'FingerBase'] || this.b[l + 'HandFinger1'];
     if (fb) dreheWelt(h, new V3().subVectors(fb.getWorldPosition(new V3()), h.getWorldPosition(new V3())), zeig);
-    // Faust: Finger und Daumen um den Schaft schließen
-    const fi = this.b[l + 'HandFinger1'], da = this.b[n + 'Thumb'], k = Config.animation.realFaust ?? 1.25;
-    if (fi) fi.rotateX(k); if (da) da.rotateX(k * 0.5);
+    this.faust(n, Config.animation.realFaust ?? 1);   // Finger um den Schaft schließen
   }
   /** Fußverankerung gegen Fußgleiten: Sobald der Ballen (ToeBase) der Aufnahme den Boden erreicht, bleibt er an dieser Stelle in der Welt;
    *  der Knöchel wird um den Versatz verschoben und das Bein per IK nachgeführt. Beim Abheben klingt der Versatz rasch ab, ein zu großer
@@ -3046,18 +3044,72 @@ class RealFigur {
     setzeWeltQuat(so, dq.clone().multiply(so.getWorldQuaternion(new Q4()))); so.position.copy(so.parent.worldToLocal(ferse.clone().addScaledVector(neu, 0.025))); so.updateMatrixWorld(true);
     setzeWeltQuat(ko, dq.multiply(ko.getWorldQuaternion(new Q4()))); ko.position.copy(ko.parent.worldToLocal(ferse.clone())); ko.updateMatrixWorld(true);
   }
-  /** Ellbogen-Pol am Modell: seitlich nach außen, etwas nach unten und (für die untere Hand stärker) nach vorn, damit der Unterarm vor dem Rumpf liegt. */
-  /** Hand so drehen, dass die Finger senkrecht zum Schaft stehen (Richtung der bisherigen Hand ohne Anteil längs des Schafts). */
-  umSchaft(n, dir) {
-    const l = n === 'L' ? 'Left' : 'Right', h = this.b[l + 'Hand'], fb = this.b[l + 'FingerBase'] || this.b[l + 'HandFinger1'];
-    if (!fb) return;
-    const zeig = new V3(0, -1, 0).applyQuaternion(this.fig.j['hand' + n].getWorldQuaternion(new Q4()));
-    zeig.addScaledVector(dir, -zeig.dot(dir)); if (zeig.lengthSq() < 1e-4) return;
-    dreheWelt(h, new V3().subVectors(fb.getWorldPosition(new V3()), h.getWorldPosition(new V3())), zeig.normalize());
+  /** Fingerglieder einer Hand mit Beugeachse (lokal) und Ruhelage. Beugeachse = Fingerrichtung × Handflächen-Normale, die Handfläche liegt
+   *  auf der Seite der Daumenspitze (Ruhepose). Ohne Fingerknochen (ältere Modelle) null. */
+  fingerInfo(n) {
+    if (!this.fInfo) this.fInfo = {};
+    if (n in this.fInfo) return this.fInfo[n];
+    const l = n === 'L' ? 'Left' : 'Right', B = this.b, W = (k) => B[k].getWorldPosition(new V3());
+    if (!B[l + 'F3_1']) return (this.fInfo[n] = null);
+    for (let f = 1; f <= 5; f++) for (let g = 1; g <= 3; g++) { const k = B[`${l}F${f}_${g}`]; k.quaternion.copy(k.userData.ruhe || (k.userData.ruhe = k.quaternion.clone())); }
+    this.obj.updateMatrixWorld(true);
+    const K = W(l + 'F5_1').sub(W(l + 'F2_1')), D = W(l + 'F3_2').sub(W(l + 'F3_1')).normalize(), N = new V3().crossVectors(K, D).normalize();
+    const daumen = W(l + 'F1_3').sub(W(l + 'F2_1')); if (daumen.dot(N) < 0) N.negate();
+    const liste = [];
+    for (let f = 1; f <= 5; f++) for (let g = 1; g <= 3; g++) {
+      const k = B[`${l}F${f}_${g}`], nx = g < 3 ? B[`${l}F${f}_${g + 1}`] : null;
+      const d = nx ? W(`${l}F${f}_${g + 1}`).sub(W(`${l}F${f}_${g}`)).normalize() : liste[liste.length - 1].dW.clone();
+      const achseW = new V3().crossVectors(d, N).normalize(), qi = k.getWorldQuaternion(new Q4()).invert();
+      liste.push({ k, f, g, dW: d, achse: achseW.applyQuaternion(qi).normalize(), ruhe: k.userData.ruhe });
+    }
+    return (this.fInfo[n] = liste);
   }
-  pol(n, out, vor) {
+  /** Abstand der Faustmitte (Mittelglieder von Mittel- und Ringfinger) zur Schaftachse. */
+  faustMitte(n) { const l = n === 'L' ? 'Left' : 'Right'; return this.b[l + 'F3_2'].getWorldPosition(new V3()).add(this.b[l + 'F4_2'].getWorldPosition(new V3())).multiplyScalar(0.5); }
+  faustAbstand(n, A, d) { const C = this.faustMitte(n).sub(A); return C.addScaledVector(d, -C.dot(d)).length(); }
+  /** Faust um den Schaft (k = 0 offen … 1 geschlossen): Grund-, Mittel-, Endglied; Daumen legt sich an. */
+  faust(n, k) {
+    const L = this.fingerInfo(n); if (!L) return;
+    const W = Config.animation.realFingerWinkel || [[0.35, 0.55, 0.5], [1.15, 1.45, 0.75], [1.2, 1.5, 0.8], [1.25, 1.55, 0.8], [1.3, 1.55, 0.8]];
+    for (const e of L) { e.k.quaternion.copy(e.ruhe); e.k.rotateOnAxis(e.achse, W[e.f - 1][e.g - 1] * k); }
+  }
+  /** Hand greift den Schaft: Die Mitte der geschlossenen Faust liegt auf dem Schaft, die Hand verlängert den Unterarm (quer zum Schaft),
+   *  die Knöchellinie liegt längs des Schafts mit dem Zeigefinger zur Kelle; die Verdrehung teilen sich Unterarm (Pronation) und Hand. */
+  greife(n, G, dir, pole) {
+    const l = n === 'L' ? 'Left' : 'Right', B = this.b, sk = this.obj.scale.x, o = B[l + 'Arm'], u = B[l + 'ForeArm'], h = B[l + 'Hand'];
+    const FI = this.fingerInfo(n), kF = Config.animation.realFaust ?? 1;
+    if (!FI) { this.armIK(n, G, pole); return; }
+    const D = dir.clone().normalize(), W = (k) => B[k].getWorldPosition(new V3());
+    if (!this.griffOff) this.griffOff = {};
+    const off = this.griffOff[n] || (this.griffOff[n] = new V3(0, 0, 0));
+    const ausrichten = () => {   // Handrichtung = Unterarm ohne Anteil längs des Schafts
+      const H = W(l + 'Hand'), fa = H.clone().sub(W(l + 'ForeArm')).normalize();
+      const hz = fa.clone().addScaledVector(D, -fa.dot(D)); if (hz.lengthSq() < 1e-4) hz.copy(fa); hz.normalize();
+      dreheWelt(h, W(l + 'F3_1').sub(H), hz); this.obj.updateMatrixWorld(true); return { H, fa, hz };
+    };
+    const verdrehung = (hz) => {   // Winkel um die Handachse, der die Knöchellinie (Zeige- → kleiner Finger) in Schaftrichtung (zur oberen Hand) dreht
+      const k = W(l + 'F5_1').sub(W(l + 'F2_1')); k.addScaledVector(hz, -k.dot(hz)); const z = D.clone().addScaledVector(hz, -D.dot(hz));
+      if (k.lengthSq() < 1e-8 || z.lengthSq() < 1e-8) return 0; k.normalize(); z.normalize();
+      return Math.atan2(k.clone().cross(z).dot(hz), k.dot(z));
+    };
+    for (let it = 0; it < 2; it++) {
+      this.ik2(o, u, h, G.clone().sub(off), pole, this.arm[n][0] * sk, this.arm[n][1] * sk);
+      let A = ausrichten(); const w = verdrehung(A.hz);
+      setzeWeltQuat(u, new Q4().setFromAxisAngle(A.fa, w * 0.5).multiply(u.getWorldQuaternion(new Q4())));   // halbe Verdrehung im Unterarm
+      A = ausrichten();
+      setzeWeltQuat(h, new Q4().setFromAxisAngle(A.hz, verdrehung(A.hz)).multiply(h.getWorldQuaternion(new Q4())));
+      this.faust(n, kF); this.obj.updateMatrixWorld(true);
+      // Mitte der Faust: Mittelwert der Gelenke von Mittel- und Ringfinger samt Fingerspitzen
+      const C = new V3(); let z = 0;
+      for (const f of [3, 4]) { for (const g of [1, 2, 3]) { C.add(W(`${l}F${f}_${g}`)); z++; } const e = B[`${l}F${f}_3`]; C.add(e.localToWorld(new V3(0, 0.025 / sk, 0))); z++; }
+      C.divideScalar(z); const H = W(l + 'Hand'), oNeu = C.sub(H); oNeu.addScaledVector(D, -oNeu.dot(D));   // nur quer zum Schaft verschieben
+      off.copy(oNeu);
+    }
+  }
+  /** Ellbogen-Pol am Modell: seitlich nach außen, etwas nach unten und (für die untere Hand stärker) nach vorn, damit der Unterarm vor dem Rumpf liegt. */
+  pol(n, out, vor, seite = 0.45, ab = 0.35) {
     const l = n === 'L' ? 'Left' : 'Right', sch = this.b[l + 'Arm'].getWorldPosition(out), q = this.polQ ? _rq[2].copy(this.polQ) : this.fig.wurzel.getWorldQuaternion(_rq[2]);
-    return sch.add(_rv[7].set(n === 'L' ? 0.45 : -0.45, -0.35, vor).applyQuaternion(q));
+    return sch.add(_rv[7].set(n === 'L' ? seite : -seite, -ab, vor).applyQuaternion(q));
   }
   imSchlaeger(o) { for (let p = o; p; p = p.parent) { if (p === this.fig.schlaeger) return true; if (p === this.obj) return true; } return false; }
   aus() {
@@ -3163,12 +3215,18 @@ class RealFigur {
         const hm = B.LeftHand.getWorldPosition(_rv[2]).add(B.RightHand.getWorldPosition(_rv[3])).multiplyScalar(0.5);
         const T = _rv[3].subVectors(hm, ferse).normalize().multiplyScalar(Ls - 0.06).add(ferse); obenZiel.lerp(T, ws);
       }
-      this.armIK(obenH, obenZiel, this.pol(obenH, _rv[1], 0.25));
-      const hO = B[(obenH === 'L' ? 'Left' : 'Right') + 'Hand'].getWorldPosition(_rv[0]), dir = _rv[1].subVectors(hO, ferse).normalize();
+      // Schaft von der Kelle zum Zielpunkt der oberen Hand; die obere Faust sitzt kurz vor dem Schaftende. Liegt das Schaftende außer
+      // Reichweite der Schulter, wird der Zielpunkt zur Schulter gezogen (der Schaft steilt sich etwas auf), sonst schwebt die Hand neben dem Schaft
+      const skA = this.obj.scale.x, schO = B[(obenH === 'L' ? 'Left' : 'Right') + 'Arm'].getWorldPosition(new V3()), reichO = (this.arm[obenH][0] + this.arm[obenH][1]) * skA * 0.96 + 0.07 * skA;
+      const dir = _rv[1].subVectors(obenZiel, ferse).normalize();
+      for (let it = 0; it < 4; it++) { const g = ferse.clone().addScaledVector(dir, Ls - 0.05), d = g.distanceTo(schO); if (d <= reichO) break; g.sub(schO).multiplyScalar(reichO / d).add(schO); dir.subVectors(g, ferse).normalize(); }
       _rq[0].setFromUnitVectors(ACHSE_Y, dir); setzeWeltQuat(fig.schaftObj, _rq[0]);
+      const PO = Config.animation.realPolO || [0.3, 0.6, -0.25], PU = Config.animation.realPolU || [0.35, 0.5, -0.1];   // Ellbogen: nach außen, unten und etwas nach hinten
+      this.greife(obenH, ferse.clone().addScaledVector(dir, Ls - 0.05), dir, this.pol(obenH, new V3(), PO[2], PO[0], PO[1]));
+      if (this.fingerInfo(obenH)) { dir.subVectors(this.faustMitte(obenH), ferse).normalize(); _rq[0].setFromUnitVectors(ACHSE_Y, dir); setzeWeltQuat(fig.schaftObj, _rq[0]); }   // Schaft durch die tatsächliche obere Faust
       // untere Hand: gewünschte Stelle am Schaft; liegt sie außer Reichweite, rückt sie zur schulternächsten Stelle des Schafts
-      const lU = untenH === 'L' ? 'Left' : 'Right', schU = B[lU + 'Arm'].getWorldPosition(_rv[3]), reich = (this.arm[untenH][0] + this.arm[untenH][1]) * this.obj.scale.x * 0.97;
-      const wunschT = klemme(mix(untenZiel.sub(ferse).dot(dir), Ls - 0.42, ws), 0.25, Ls - 0.15);   // im Schuss rund 36 cm unter der oberen Hand
+      const lU = untenH === 'L' ? 'Left' : 'Right', schU = B[lU + 'Arm'].getWorldPosition(new V3()), reich = (this.arm[untenH][0] + this.arm[untenH][1]) * this.obj.scale.x * 0.97;
+      const wunschT = klemme(mix(Math.min(untenZiel.sub(ferse).dot(dir), mix(Ls, Ls - 0.36, Math.max(wStand, 0.6))), Ls - 0.42, ws), 0.25, Ls - 0.15);   // Handabstand am Schaft mindestens rund 22–36 cm   // im Schuss rund 36 cm unter der oberen Hand
       // Kandidaten entlang des Schafts: erreichbar, vor der Körperfront (sonst sticht der Unterarm durch den Rumpf), möglichst nah an der Wunschstelle
       let tU = wunschT, best = -Infinity;
       for (let k = 0; k <= 16; k++) {
@@ -3176,10 +3234,20 @@ class RealFigur {
         const wert = -Math.max(0, dS - reich) * 20 - Math.max(0, 0.16 - f) * 8 - Math.abs(t - wunschT);
         if (wert > best) { best = wert; tU = t; }
       }
-      const ziel = _rv[2].copy(ferse).addScaledVector(dir, tU);
-      this.armIK(untenH, ziel, this.pol(untenH, _rv[3], 0.45));
-      // beide Hände quer zum tatsächlichen Schaft: Finger senkrecht zum Schaft, damit die Faust ihn umschließt
-      for (const n of [obenH, untenH]) this.umSchaft(n, dir);
+      this.greife(untenH, ferse.clone().addScaledVector(dir, tU), dir, this.pol(untenH, new V3(), PU[2], PU[0], PU[1]));
+      // Faust nicht am Schaft (Griffstelle außer Reichweite, z. B. im Schwung): Griff schrittweise zur schulternächsten Stelle des Schafts verschieben
+      if (this.fingerInfo(untenH)) {
+        // bequem erreichbare Stelle: Abstand zur Schulter rund 80 % der Armlänge (läuft der Schaft dicht an der Schulter vorbei, liegt sie weiter unten)
+        if (this.faustAbstand(untenH, ferse, dir) > 0.03) {
+          let tB = tU, bw = Infinity;
+          for (let k = 0; k <= 24; k++) { const t = mix(0.25, Ls - 0.12, k / 24), w = Math.abs(ferse.clone().addScaledVector(dir, t).distanceTo(schU) - 0.8 * reich) + 0.3 * Math.abs(t - tU); if (w < bw) { bw = w; tB = t; } }
+          for (let k = 1; k <= 3 && this.faustAbstand(untenH, ferse, dir) > 0.03; k++)
+            this.greife(untenH, ferse.clone().addScaledVector(dir, mix(tU, tB, k / 3)), dir, this.pol(untenH, new V3(), PU[2], PU[0], PU[1]));
+        }
+        // Schaft auch so außer Reichweite (Annahme weit vor dem Körper): die untere Hand lässt los, der Arm bleibt zum Schaft gestreckt, die Finger halb offen
+        this.losgelassen = this.faustAbstand(untenH, ferse, dir) > 0.05;
+        if (this.losgelassen) this.faust(untenH, 0.35);
+      }
       if (armAuf) this.jubelSchlaeger(armAuf, we > wj ? 'L' : obenH, wArm, Ls);   // Enttäuschung: Schläger hängt in der linken Hand
     }
     this.polQ = null;
@@ -4582,8 +4650,8 @@ const Karriere = {
 let renderer, szene, kamera, halle, ball, ballGruppe, ballSchatten, kontaktSchatten;
 const QUALI = {
   niedrig: { pr: 1, schatten: 1024, zuschauer: 0.45, effekte: false, spiegel: false, msaa: 0 },
-  mittel: { pr: 1.25, schatten: 2048, zuschauer: 0.8, effekte: true, spiegel: false, msaa: 2 },
-  hoch: { pr: 1.5, schatten: 2048, zuschauer: 1, effekte: true, spiegel: true, msaa: 4 }
+  mittel: { pr: 1.5, schatten: 2048, zuschauer: 0.8, effekte: true, spiegel: false, msaa: 2 },
+  hoch: { pr: 2, schatten: 2048, zuschauer: 1, effekte: true, spiegel: true, msaa: 4 }
 };
 /* Kann der Browser in Gleitkomma-Texturen rendern? (Voraussetzung für Bloom und Spiegelung) */
 const KANN_FLOAT = (() => { try { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return false; const ok = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')); const weg = gl.getExtension('WEBGL_lose_context'); if (weg) weg.loseContext(); return ok; } catch (e) { return false; } })();
@@ -4725,12 +4793,13 @@ const Bild = {
     if (this.ohneRender || dt <= 0) return;
     this.lastMs = mix(this.lastMs, dt * 1000, 0.06);
     if (this.lastMs > 23) { this.tiefT += dt; this.hochT = 0; } else if (this.lastMs < 17.5) { this.hochT += dt; this.tiefT = 0; } else { this.hochT = 0; this.tiefT = 0; }
-    if (this.tiefT > 2.5 && this.skala > 0.55) { this.skala = Math.max(0.55, this.skala - 0.15); this.tiefT = 0; if (this.zeit - this.hochZeit < 20) this.hochSperre = true; this.groesse(); }   // kein Pendeln: nach einem Rückfall nicht erneut anheben
-    else if (this.tiefT > 4 && this.notStufe < 2) {
-      // Kleinste Auflösung reicht nicht: erst die Bodenspiegelung abschalten, dann die Zuschauerzahl halbieren
+    // Schärfe zuerst: bei zu niedriger Bildrate erst die Bodenspiegelung abschalten, dann die Zuschauerzahl halbieren, erst danach
+    // die interne Auflösung senken (höchstens auf 70 %, darunter wirken die Spieler pixelig)
+    if (this.tiefT > 2.5 && this.notStufe < 2) {
       this.notStufe++; this.tiefT = 0;
       if (this.notStufe === 1) { this._stand = null; grafikAnwenden(); } else halle.zuschauer.setzeAnzahl(Math.floor(halle.zuschauer.mesh.count / 2));
     }
+    else if (this.tiefT > 3 && this.skala > 0.7) { this.skala = Math.max(0.7, this.skala - 0.1); this.tiefT = 0; if (this.zeit - this.hochZeit < 20) this.hochSperre = true; this.groesse(); }   // kein Pendeln: nach einem Rückfall nicht erneut anheben
     else if (this.hochT > 8 && this.skala < 1 && !this.hochSperre) { this.skala = Math.min(1, this.skala + 0.15); this.hochT = 0; this.hochZeit = this.zeit; this.groesse(); }
   }
 };
@@ -6212,7 +6281,7 @@ const Match = {
     this.letzterSchussStat = null;
     this.ts[team].tore++; if (ueberzahl) this.ts[team].ppTore++; if (this.gs[gegen]) this.gs[gegen].gegentore++;
     this.rs[team][this.mehrheitsReihe(team)].tf++; this.rs[gegen][this.mehrheitsReihe(gegen)].tg++;
-    for (const e of this.ents) { e.s.kontrolle = false; if (e.team === team && e.s.daten.name === name) e.s.setzeZustand('jubel'); else if (e.team !== team) e.s.setzeZustand('enttaeuscht');   /* Gegentor: Enttäuschung bis zum Anspiel */ e.s.mimikEreignis = { name: e.team === team ? 'freude' : 'frust', t: 2.6 }; }
+    for (const e of this.ents) { e.s.kontrolle = false; if (e.team === team) e.s.setzeZustand('jubel'); else if (e.team !== team) e.s.setzeZustand('enttaeuscht');   /* Torschütze und Mitspieler jubeln, Gegentor: Enttäuschung bis zum Anspiel */ e.s.mimikEreignis = { name: e.team === team ? 'freude' : 'frust', t: 2.6 }; }
     const T = this.teams[team];
     HUD.banner(`${t('tor_banner')}<small>${esc(name)} · ${esc(T.kuerzel)}</small>`, 'neon'); Ton.jubel(1); Ton.horn(); Kam.wackel = 1;
     Spiel.jubelZiel.set(team === 'A' ? 1 : 0.05, team === 'B' ? 1 : 0.05, 0.5); Spiel.jubelBis = performance.now() + 3200; halle.ledBlitz(team === 'B' && this.alt ? T.sekundaer : T.primaer, 2.8);
