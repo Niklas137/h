@@ -2774,7 +2774,7 @@ const RealSpieler = {
         if (eing) { const bin = Uint8Array.from(atob(eing.textContent.trim()), c => c.charCodeAt(0)); gltf = await lader.parseAsync(bin.buffer, ''); }
         else gltf = await lader.loadAsync(window.__fpsModell || 'modelle/spieler.glb');
         this.vorlage = gltf.scene; this.clips = gltf.animations;
-        const sp = gltf.scene.getObjectByName('Spieler'); this.tempi = JSON.parse((sp && sp.userData && sp.userData.tempi) || '{}'); this.schussInfo = JSON.parse((sp && sp.userData && sp.userData.schuss) || '{}');
+        const sp = gltf.scene.getObjectByName('Spieler'); this.tempi = JSON.parse((sp && sp.userData && sp.userData.tempi) || '{}'); this.schussInfo = JSON.parse((sp && sp.userData && sp.userData.schuss) || '{}'); this.perioden = JSON.parse((sp && sp.userData && sp.userData.perioden) || '{}');
         this.zustand = 'bereit';
       } catch (e) { this.zustand = 'fehler'; this.fehler = String(e && e.message || e); }
     })();
@@ -2825,7 +2825,7 @@ class RealFigur {
     this.add = {}; for (const c of R.annahmeClips()) { const a = this.mixer.clipAction(c, undefined, THREE.AdditiveAnimationBlendMode); a.play(); a.paused = true; a.setEffectiveWeight(0); this.add[c.name] = a; }
     if (!R.kalib) R.kalib = this.kalibrieren();
     const K = R.kalib;
-    this.gang = K.gang; this.drib = K.dribbel; this.arm = K.arm; this.bein = K.bein; this.kopfRuhe = K.kopfRuhe;
+    this.gang = K.gang; this.drib = K.dribbel; this.arm = K.arm; this.bein = K.bein; this.kopfRuhe = K.kopfRuhe; this.zehBoden = K.zehBoden;
     // Ruhelage aller Knochen: wird vor jeder Auswertung wiederhergestellt (Clips ohne Spur für einen Knochen sollen keine IK-Korrekturen erben)
     this.ruhe = K.ruhe.map(([n, p, q]) => [this.b[n], p, q]);
     this.ph = Math.random(); this.v = 0; this.tStehen = Math.random() * 4; this.fig = null; this.farbSig = '';
@@ -2934,17 +2934,17 @@ class RealFigur {
   }
   /** Einmal je Modell: Phasenlage der Gangarten (linker Fußaufsatz = Phase 0), Glied­längen, Ruhelage, Kopf-Ruhedrehung. */
   kalibrieren() {
-    const R = RealSpieler, gang = ['gehen', 'traben', 'laufen', 'sprint'].filter(n => this.akt[n] && R.tempi[n]).map(n => ({ n, v: R.tempi[n], d: this.akt[n].getClip().duration, L: R.tempi[n] * this.akt[n].getClip().duration, off: 0 }));
-    const fuss = this.b.LeftFoot;
+    const R = RealSpieler, P = R.perioden || {}, gang = ['gehen', 'traben', 'laufen', 'sprint'].filter(n => this.akt[n] && R.tempi[n]).map(n => ({ n, v: R.tempi[n], d: this.akt[n].getClip().duration, L: R.tempi[n] * (P[n] || this.akt[n].getClip().duration), off: 0 }));   // Schrittlänge = Tempo × echte Zykluslänge
+    const fuss = this.b.LeftFoot; let zehBoden = Infinity;
     for (const g of gang) {
       for (const n in this.akt) this.akt[n].setEffectiveWeight(n === g.n ? 1 : 0);
       let best = Infinity;
-      for (let i = 0; i < 40; i++) { this.akt[g.n].time = i / 40 * g.d; this.mixer.update(0); this.obj.updateMatrixWorld(true); const y = fuss.getWorldPosition(_rv[0]).y; if (y < best) { best = y; g.off = i / 40; } }
+      for (let i = 0; i < 40; i++) { this.akt[g.n].time = i / 40 * g.d; this.mixer.update(0); this.obj.updateMatrixWorld(true); const y = fuss.getWorldPosition(_rv[0]).y; if (y < best) { best = y; g.off = i / 40; } zehBoden = Math.min(zehBoden, this.b.LeftToeBase.getWorldPosition(_rv[0]).y, this.b.RightToeBase.getWorldPosition(_rv[0]).y); }
     }
     // Dribbelschritt (tiefer Lauf mit Ball): eigene Phasenlage, gleiche Bezugsphase (linker Fußaufsatz)
     let dribbel = null;
     if (this.akt.dribbel && R.tempi.dribbel) {
-      const d = this.akt.dribbel.getClip().duration; dribbel = { n: 'dribbel', v: R.tempi.dribbel, d, L: R.tempi.dribbel * d, off: 0 };
+      const d = this.akt.dribbel.getClip().duration; dribbel = { n: 'dribbel', v: R.tempi.dribbel, d, L: R.tempi.dribbel * (P.dribbel || d), off: 0 };
       for (const n in this.akt) this.akt[n].setEffectiveWeight(n === 'dribbel' ? 1 : 0);
       let best = Infinity;
       for (let i = 0; i < 40; i++) { this.akt.dribbel.time = i / 40 * d; this.mixer.update(0); this.obj.updateMatrixWorld(true); const y = fuss.getWorldPosition(_rv[0]).y; if (y < best) { best = y; dribbel.off = i / 40; } }
@@ -2955,6 +2955,7 @@ class RealFigur {
       arm: { L: [lang('LeftArm', 'LeftForeArm'), lang('LeftForeArm', 'LeftHand')], R: [lang('RightArm', 'RightForeArm'), lang('RightForeArm', 'RightHand')] },
       bein: { Left: [lang('LeftUpLeg', 'LeftLeg'), lang('LeftLeg', 'LeftFoot')], Right: [lang('RightUpLeg', 'RightLeg'), lang('RightLeg', 'RightFoot')] },
       ruhe: Object.values(this.b).map(k => [k.name, k.position.clone(), k.quaternion.clone()]),
+      zehBoden: isFinite(zehBoden) ? zehBoden : 0.03,
       kopfRuhe: this.obj.getWorldQuaternion(new Q4()).invert().multiply(this.b.Head.getWorldQuaternion(new Q4())) };
   }
   an(fig) {
@@ -2983,6 +2984,39 @@ class RealFigur {
     // Faust: Finger und Daumen um den Schaft schließen
     const fi = this.b[l + 'HandFinger1'], da = this.b[n + 'Thumb'], k = Config.animation.realFaust ?? 1.25;
     if (fi) fi.rotateX(k); if (da) da.rotateX(k * 0.5);
+  }
+  /** Fußverankerung gegen Fußgleiten: Sobald der Ballen (ToeBase) der Aufnahme den Boden erreicht, bleibt er an dieser Stelle in der Welt;
+   *  der Knöchel wird um den Versatz verschoben und das Bein per IK nachgeführt. Beim Abheben klingt der Versatz rasch ab, ein zu großer
+   *  Versatz (Schrittlänge der Aufnahme passt nicht zum Tempo, Drehung im Stand) wird auf 22 cm begrenzt. Abschalten: Config.animation.realAnker = false. */
+  fussAnker(fig, dt, wq, w) {
+    if (Config.animation.realAnker === false) w = 0;
+    const B = this.b, sk = this.obj.scale.x, boden = (this.zehBoden ?? 0.03) * sk + 0.035, MAX = 0.22;
+    if (!this.anker) this.anker = { Left: { an: false, p: new V3(), o: new V3() }, Right: { an: false, p: new V3(), o: new V3() }, w: new V3(), neu: true };
+    const K = this.anker, wurzel = fig.wurzel.getWorldPosition(_rv[0]);
+    const sprung = K.neu || wurzel.distanceTo(K.w) > 0.6; K.w.copy(wurzel); K.neu = false;   // Spieler versetzt (Anspiel, Neustart): Anker lösen
+    for (const l of ['Left', 'Right']) {
+      const A = this.anker[l], zeh = B[l + 'ToeBase'].getWorldPosition(_rv[1]), lok = fig.wurzel.worldToLocal(_rv[2].copy(zeh));
+      if (sprung) { A.an = false; A.o.set(0, 0, 0); }
+      const unten = zeh.y < boden, vw = A.welt && dt > 0 && !sprung ? Math.hypot(zeh.x - A.welt.x, zeh.z - A.welt.z) / dt : 0;   // Fuß der Aufnahme in der Welt
+      // Schrittlänge angleichen: Standfuß der Aufnahme bewegt sich relativ zum Körper mit u nach hinten, der Spieler mit v → Phasengeschwindigkeit × v/u
+      if (unten && A.lok && dt > 0 && this.v > 1 && w > 0.5 && lok.z < A.lok.z) { const u = Math.hypot(lok.x - A.lok.x, lok.z - A.lok.z) / dt;
+        if (u > 0.5 * this.v && u < 2 * this.v) this.schrittKorr = daempf(this.schrittKorr || 1, klemme((this.schrittKorr || 1) * this.v / u, 0.7, 1.5), 4, dt); }
+      else if (this.v < 0.6) this.schrittKorr = daempf(this.schrittKorr || 1, 1, 3, dt);
+      A.lok = (A.lok || new V3()).copy(lok); A.welt = (A.welt || new V3()).copy(zeh);
+      // Bodenkontakt: Ballen unten und kaum Bewegung in der Welt (ein flach geführter Schwungfuß bleibt frei); beim Halten etwas großzügiger
+      const steht = unten && vw < (A.an ? Math.max(0.9, 0.5 * this.v) : Math.max(0.5, 0.3 * this.v));
+      if (w > 0.5 && steht) {
+        if (!A.an) { A.an = true; A.p.set(zeh.x + A.o.x, 0, zeh.z + A.o.z); }
+        A.o.set(A.p.x - zeh.x, 0, A.p.z - zeh.z);
+        const d = A.o.length(); if (d > MAX) { A.o.multiplyScalar(MAX / d); A.p.set(zeh.x + A.o.x, 0, zeh.z + A.o.z); }
+      } else { A.an = false; A.o.multiplyScalar(Math.exp(-dt * 16)); }
+      if (A.o.lengthSq() < 1e-6) continue;
+      const f = B[l + 'Foot'], fq = f.getWorldQuaternion(new Q4()), ziel = f.getWorldPosition(new V3()).add(A.o);
+      const knie = B[l + 'Leg'].getWorldPosition(new V3()).add(A.o).add(new V3(l === 'Left' ? 0.06 : -0.06, 0, 0.5).applyQuaternion(wq));
+      this.ik2(B[l + 'UpLeg'], B[l + 'Leg'], f, ziel, knie, this.bein[l][0] * sk, this.bein[l][1] * sk);
+      setzeWeltQuat(f, fq);
+    }
+    this.obj.updateMatrixWorld(true);
   }
   /** Analytische Zwei-Knochen-IK am Modell (o–u–h), Mittelgelenk Richtung pole; Verdrehung aus der Aufnahme bleibt erhalten. */
   ik2(o, u, h, ziel, pole, l1, l2) {
@@ -3056,14 +3090,15 @@ class RealFigur {
     let L;
     if (ia < 0) { const ws = 1 - klemme(v / G[0].v, 0, 1); steh.setEffectiveWeight(ws); this.akt[G[0].n].setEffectiveWeight(1 - ws); L = G[0].L; }
     else { const a = G[ia], b = G[Math.min(ia + 1, G.length - 1)]; this.akt[a.n].setEffectiveWeight(1 - w); if (b !== a) this.akt[b.n].setEffectiveWeight(w); else this.akt[a.n].setEffectiveWeight(1); L = mix(a.L, b.L, w); }
-    // Mit Ball: tiefer, vorgebeugter Dribbelschritt (CMU 06_13), bis Trabtempo voll, darüber schwächer (sonst rutschen die Füße)
+    // Mit Ball: tiefer, vorgebeugter Dribbelschritt (CMU 06_13), bis Trabtempo voll, im schnellen Lauf ausgeblendet
     const D = this.drib, e0 = fig.ent;
-    const zielD = D && e0 && e0.kontrolle && Config.animation.realDribbel !== false ? 0.75 * glatt((v - 0.3) / 0.8) * (1 - 0.6 * klemme((v - 2.2) / 2.3, 0, 1)) : 0;
+    const zielD = D && e0 && e0.kontrolle && Config.animation.realDribbel !== false ? 0.75 * glatt((v - 0.3) / 0.8) * (1 - glatt((v - 2.2) / 2.0)) : 0;   // ab 4,2 m/s normaler Laufschritt (die Aufnahme schleift die Füße flach)
     this.wd = daempf(this.wd || 0, zielD, 6, dt); if (this.wd < 0.002) this.wd = 0;
     const wd = this.wd;
     if (wd > 0) { for (const n in this.akt) if (n !== 'dribbel') this.akt[n].setEffectiveWeight(this.akt[n].getEffectiveWeight() * (1 - wd)); this.akt.dribbel.setEffectiveWeight(wd); L = mix(L, D.L, wd); }
     else if (this.akt.dribbel) this.akt.dribbel.setEffectiveWeight(0);
-    this.ph = (this.ph + dt * v / L) % 1;
+    L *= fig.groesse || 1;   // größere Spieler machen längere Schritte (Modell wird skaliert)
+    this.ph = (this.ph + dt * v / L * (this.schrittKorr || 1)) % 1;   // Schrittkorrektur aus der Fußverankerung (Standfuß so schnell wie der Spieler)
     for (const g of G) this.akt[g.n].time = ((this.ph + g.off) % 1) * g.d;
     if (D) this.akt.dribbel.time = ((this.ph + D.off) % 1) * D.d;
     this.tStehen += dt; steh.time = this.tStehen % steh.getClip().duration;
@@ -3094,6 +3129,8 @@ class RealFigur {
         setzeWeltQuat(B[f.l + 'Foot'], f.q);
       }
     }
+    // Füße verankern: Ballen am Boden bleibt stehen, das Bein holt per IK nach (nicht im Schuss und im Jubelsprung)
+    this.fussAnker(fig, dt, wqK, (1 - ws) * (1 - wj));
     // Rumpf: Vorlage und Seitneigung der bisherigen Figur übernehmen (Becken→Hals), auf drei Wirbel verteilt
     const pr = _rv[0].subVectors(J.hals.getWorldPosition(_rv[0]), J.becken.getWorldPosition(_rv[1]));
     const mr = _rv[2].subVectors(B.Neck.getWorldPosition(_rv[2]), B.LowerBack.getWorldPosition(_rv[3]));

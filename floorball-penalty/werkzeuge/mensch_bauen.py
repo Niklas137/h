@@ -26,6 +26,7 @@ Annahme-Clips annahme (64_14, Putt-Ansprechhaltung) und annahmeSp (gespiegelt), 
 Jubel-Clips jubelSprung (142_09) und jubel (79_69, Schleife), Dauern in extras.schuss.jubel.
 Enttäuschung enttaeuscht (79_71, nur Oberkörper im Spiel), Dauer in extras.schuss.enttaeuscht.
 Dribbel-Clip dribbel (06_13, tiefer Laufschritt mit Ball, Schleife), Tempo in extras.tempi.
+Tempo in Modellgröße (× Größenverhältnis), echte Zykluslängen in extras.perioden (für die Schrittlänge im Spiel).
 """
 import sys, os, gzip, json, math
 import bpy, bmesh
@@ -361,7 +362,7 @@ def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30, einmal=None, spiegel
         pp = pose_sp(sk, F[a], spiegel); links = S @ Vector((pp['lfemur'][1] - pp['rfemur'][1]).tolist()); links.z = 0
         fw = links.cross(Vector((0, 0, 1))); vor = fw.normalized() if fw.length > 0.01 else Vector((0, -1, 0))
     D = Matrix.Rotation(-math.pi / 2 - math.atan2(vor.y, vor.x), 3, 'Z')      # Bewegungs-/Blickrichtung auf −y drehen
-    tempo = schritt.length / (N / 120.0)
+    tempo = schritt.length * verh / (N / 120.0)                         # in Modellgröße (Becken wird mit verh skaliert)
     act = bpy.data.actions.new(name); arm.animation_data_create(); arm.animation_data.action = act
     for b in arm.pose.bones: b.rotation_mode = 'QUATERNION'
     schritte = max(2, round(N / 120.0 * fps))
@@ -413,7 +414,7 @@ def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30, einmal=None, spiegel
             korr = fest if sprung else K[k]
             hb.location = hb.location - REST['Hips'].inverted() @ Vector((0, 0, korr)); hb.keyframe_insert('location', frame=k + 1, group='Hips')
         if sprung: print('BODEN', name, 'fest %.3f, Fuss über Boden max %.3f' % (fest, max(K) - fest))
-    act['tempo'] = tempo
+    act['tempo'] = tempo; PERIODEN[name] = round(N / 120.0, 4)              # echte Zykluslänge (die GLB-Dauer ist auf 24 fps bezogen)
     for fc in act.fcurves:
         for kp in fc.keyframe_points: kp.interpolation = 'LINEAR'
     act.use_fake_user = True
@@ -421,6 +422,7 @@ def backe(name, asf, amc, n_min, n_max, ruhe=False, fps=30, einmal=None, spiegel
     return tempo
 
 TEMPI = {}
+PERIODEN = {}
 TEMPI['stehen'] = backe('stehen', '111.asf', '111_28.amc', 0, 0, ruhe=True)
 TEMPI['gehen'] = backe('gehen', '16.asf', '16_32.amc', 100, 150)
 TEMPI['traben'] = backe('traben', '16.asf', '16_35.amc', 70, 110)
@@ -468,7 +470,7 @@ print('JUBEL', SCHUSS['jubel'])
 backe('enttaeuscht', None, '79_71.bvh', 0, 0, einmal=(60, 661))
 SCHUSS['enttaeuscht'] = {'dauer': round(660 / 120.0, 4)}
 arm.animation_data.action = bpy.data.actions['stehen']
-arm['tempi'] = json.dumps(TEMPI)
+arm['tempi'] = json.dumps(TEMPI); arm['perioden'] = json.dumps(PERIODEN)
 arm['schuss'] = json.dumps(SCHUSS)
 
 # ---------------------------------------------------------------- Export
