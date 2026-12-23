@@ -3148,7 +3148,7 @@ class RealFigur {
     if (!fig.objekt.visible) return;
     for (const e of this.verdeckt) e[0].visible = false;
     // Posiert wird einmal je Bild direkt vor dem Zeichnen (RealSpieler.vorBild): die Simulation rechnet öfter (120 Hz), gezeigt wird ihr letzter Stand
-    this.dtSumme = (this.dtSumme || 0) + (ctx.dt || 0); this.vRoh = ctx.vel ? Math.hypot(ctx.vel.x, ctx.vel.z) : 0; this.offen = true;
+    this.dtSumme = (this.dtSumme || 0) + (ctx.dt || 0); this.vRoh = ctx.vel ? Math.hypot(ctx.vel.x, ctx.vel.z) : 0; this.velX = ctx.vel ? ctx.vel.x : 0; this.velZ = ctx.vel ? ctx.vel.z : 0; this.offen = true;
     RealSpieler.aktive.add(this);
     if (Bild.ohneRender) this.posiere();   // Prüfmodus ohne Zeichnen: sofort
   }
@@ -3157,7 +3157,17 @@ class RealFigur {
     this.faerben();
     const dt = Math.min(this.dtSumme, 0.1), vRoh = this.vRoh; this.dtSumme = 0;
     this.v = daempf(this.v, vRoh, 7, dt);
-    const v = this.v, G = this.gang;
+    // Blickrichtung und Drehtempo der Figur; Laufrichtung relativ zum Blick
+    const fv = _rv[0].set(0, 0, 1).applyQuaternion(fig.wurzel.getWorldQuaternion(_rq[0])), yawW = Math.atan2(fv.x, fv.z);
+    let rate = 0; if (this.yawAlt !== undefined && dt > 0) { const d = yawW - this.yawAlt; rate = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / dt; } this.yawAlt = yawW;
+    if (rate > 30) rate = 0;   // Versatz (Anspiel, Neustart), keine Drehung
+    // Drehen im Stand: echte Menschen treten dabei mit kleinen Schritten um, statt auf den Sohlen zu kreiseln → Gang-Phase läuft mit (bis Gehtempo)
+    this.vDreh = daempf(this.vDreh || 0, Config.animation.realDrehSchritt === false ? 0 : Math.min(0.9, rate * 0.3) * (1 - glatt((this.v - 0.5) / 0.8)), 10, dt);
+    // Schräg laufen: Becken und Beine zeigen in die Laufrichtung, der Oberkörper bleibt zum Spiel gedreht (Verwindung über die Wirbelsäule)
+    let tz = 0; if (this.v > 0.8 && Config.animation.realVerwindung !== false) { const ang = Math.atan2(Math.sin(Math.atan2(this.velX, this.velZ) - yawW), Math.cos(Math.atan2(this.velX, this.velZ) - yawW)), a = Math.abs(ang);
+      tz = klemme(ang, -0.9, 0.9) * glatt((this.v - 0.8) / 1.2) * (1 - glatt((a - 1.3) / 0.45)); }
+    this.twist = daempf(this.twist || 0, tz, 8, dt);
+    const v = Math.max(this.v, this.vDreh), G = this.gang;
     // Gewichte: stehen ↔ gehen ↔ traben ↔ laufen ↔ sprint
     for (const n in this.akt) this.akt[n].setEffectiveWeight(0);
     let ia = -1, w = 0;
@@ -3186,7 +3196,7 @@ class RealFigur {
     this.obj.updateMatrixWorld(true);
     // Teamfarben
     if (fig.teamFarben) { this.trikotSetzen(fig); this.mats.Hose && this.mats.Hose.color.set(fig.teamFarben.hose); }
-    const J = fig.j, B = this.b, wStand = ia < 0 ? 1 - klemme(v / G[0].v, 0, 1) : 0, wq = fig.wurzel.getWorldQuaternion(new Q4());
+    const J = fig.j, B = this.b, wStand = 1 - klemme(this.v / G[0].v, 0, 1),   /* Umtreten beim Drehen zählt nicht als Gehen: Hocke bleibt */ wq = fig.wurzel.getWorldQuaternion(new Q4());
     // Schuss: Körper seitlich zur Schussrichtung (Schulter zum Ziel) – der Golfschwung ist quer zur Blickrichtung aufgenommen
     const wqK = wq.clone();
     if (ws > 0.001) {
@@ -3194,6 +3204,12 @@ class RealFigur {
       wqK.premultiply(_rq[0]); this.obj.updateMatrixWorld(true);
     }
     this.polQ = ws > 0.001 ? wqK : null;   // Ellbogen-Pole drehen im Schuss mit dem Körper
+    const tw = (this.twist || 0) * (1 - ws) * (1 - wj) * (1 - we), wqB = wqK.clone();
+    if (Math.abs(tw) > 0.005) {
+      _rq[0].setFromAxisAngle(ACHSE_Y, tw); B.Hips.getWorldQuaternion(_rq[1]); setzeWeltQuat(B.Hips, _rq[1].premultiply(_rq[0])); wqB.premultiply(_rq[0]);
+      _rq[0].setFromAxisAngle(ACHSE_Y, -tw / 3); for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[0])); }
+      this.obj.updateMatrixWorld(true);
+    }
     // Bereitschaftshaltung: Becken tiefer, Knie gebeugt (Bein-IK hält die Füße der Aufnahme am Boden); im Lauf nur leicht
     if (fig.schlaeger) {
       const tief = ((Config.animation.realHocke ?? 0.18) * wStand + 0.03 * (1 - wStand)) * (1 - 0.85 * ws) * (1 - wj) * (1 - we) + 0.04 * wa, sk = this.obj.scale.x;   // Annahme: etwas tiefer   // im Schuss bringt der Clip seine eigene Hocke mit
@@ -3201,13 +3217,13 @@ class RealFigur {
       const hp = B.Hips.getWorldPosition(new V3()); hp.y -= tief; hp.addScaledVector(new V3(0, 0, 1).applyQuaternion(wq), -0.04 * wStand * (1 - ws) * (1 - wj) * (1 - we));   // Gesäß etwas zurück
       B.Hips.parent.worldToLocal(hp); B.Hips.position.copy(hp); B.Hips.updateMatrixWorld(true);
       for (const f of fuss) {
-        const knie = B[f.l + 'Leg'].getWorldPosition(new V3()).add(new V3(f.l === 'Left' ? 0.06 : -0.06, 0, 0.5).applyQuaternion(wqK));
+        const knie = B[f.l + 'Leg'].getWorldPosition(new V3()).add(new V3(f.l === 'Left' ? 0.06 : -0.06, 0, 0.5).applyQuaternion(wqB));
         this.ik2(B[f.l + 'UpLeg'], B[f.l + 'Leg'], B[f.l + 'Foot'], f.p, knie, this.bein[f.l][0] * sk, this.bein[f.l][1] * sk);
         setzeWeltQuat(B[f.l + 'Foot'], f.q);
       }
     }
     // Füße verankern: Ballen am Boden bleibt stehen, das Bein holt per IK nach (nicht im Schuss und im Jubelsprung)
-    this.fussAnker(fig, dt, wqK, (1 - ws) * (1 - wj));
+    this.fussAnker(fig, dt, wqB, (1 - ws) * (1 - wj));
     // Rumpf: Vorlage und Seitneigung der bisherigen Figur übernehmen (Becken→Hals), auf drei Wirbel verteilt
     const pr = _rv[0].subVectors(J.hals.getWorldPosition(_rv[0]), J.becken.getWorldPosition(_rv[1]));
     const mr = _rv[2].subVectors(B.Neck.getWorldPosition(_rv[2]), B.LowerBack.getWorldPosition(_rv[3]));
