@@ -1840,7 +1840,7 @@ function trikotTextur(F, nummer, name, kuerzel) {
  *  und Dreieck für Dreieck auf die UV-Inseln des Modells übertragen (Vorder- oder Rückseite nach der Flächennormale).
  *  Die UVs des Modells liegen in v < 0,5; die Leinwand deckt nur diese Hälfte ab (repeat.y = 2). */
 function modellTrikotTextur(F, nummer, name, kuerzel, geo) {
-  return texMerken(['mtr', F.primaer, F.sekundaer, F.muster, nummer, name, kuerzel, texSkala()].join('|'), () => {
+  return texMerken(['mtr', F.primaer, F.sekundaer, F.muster + (F.gepolstert ? '+' : ''), nummer, name, kuerzel, texSkala()].join('|'), () => {
     const X0 = -0.37, X1 = 0.37, Y0 = 0.94, Y1 = 1.6, DW = 512, DH = Math.round(DW * (Y1 - Y0) / (X1 - X0)), kx = DW / (X1 - X0);
     const P = F.primaer, S = F.sekundaer, tf = textFarbe(P), rand = farbAbstand(tf, S) > 150 ? S : (helligkeit(P) > 0.5 ? '#000' : '#fff');
     const py = y => (Y1 - y) * kx;
@@ -1849,7 +1849,7 @@ function modellTrikotTextur(F, nummer, name, kuerzel, geo) {
       if (F.muster === 'streifen') for (let i = -1; i < 8; i++) g.fillRect(i * DW / 7 + 18, 0, 22, DH);
       else if (F.muster === 'schaerpe') { g.beginPath(); const o = hinten ? DW : 0, r = hinten ? -1 : 1; g.moveTo(o + r * 60, 0); g.lineTo(o + r * 170, 0); g.lineTo(o + r * (DW - 60), DH); g.lineTo(o + r * (DW - 170), DH); g.closePath(); g.fill(); }
       else if (F.muster === 'verlauf') { const gr = g.createLinearGradient(0, 0, 0, DH); gr.addColorStop(0, P); gr.addColorStop(1, S); g.fillStyle = gr; g.fillRect(0, 0, DW, DH); }
-      g.fillStyle = S; g.fillRect(0, py(0.995), DW, DH);                                             // Saumbündchen
+      if (!F.gepolstert) { g.fillStyle = S; g.fillRect(0, py(0.995), DW, DH); }                                             // Saumbündchen
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     };
     const feld = (g, x, y, w, h) => { if (F.muster === 'uni') return; g.fillStyle = P; g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, 10); g.fill(); };
@@ -2817,9 +2817,9 @@ const RealSpieler = {
     }) : [];
     return this._annahme;
   },
-  /** Jeder Feldspieler bekommt eine eigene Kopie des Modells, sobald es geladen ist (Torhüter bleiben bei ihrer Ausrüstung). */
+  /** Jeder Feldspieler bekommt eine eigene Kopie des Modells, sobald es geladen ist (Torhüter: dasselbe Modell in Torwartkleidung; abschaltbar mit Config.animation.realTorwart = false). */
   aktivieren(fig) {
-    if (Config.animation.realSpieler === false || fig.torwart || fig.real || fig._realWartet) return;
+    if (Config.animation.realSpieler === false || (fig.torwart && Config.animation.realTorwart === false) || fig.real || fig._realWartet) return;
     fig._realWartet = true;
     this.laden().then(() => { fig._realWartet = false; if (this.zustand === 'bereit' && Config.animation.realSpieler !== false && !fig.real) new RealFigur(fig); });
   },
@@ -2830,6 +2830,89 @@ function dreheWelt(kn, von, nach) {
   if (von.lengthSq() < 1e-10 || nach.lengthSq() < 1e-10) return;
   _rq[0].setFromUnitVectors(_rv[6].copy(von).normalize(), _rv[7].copy(nach).normalize());
   kn.getWorldQuaternion(_rq[1]); setzeWeltQuat(kn, _rq[0].multiply(_rq[1]));
+}
+/** Wickelt einen Körperteil (Arm, Bein) als Zylinder ab: Mittellinie aus den Punkten selbst, u = Winkel, v = 0 am Achsenende b … 1 am Anfang a. */
+function wickelUV(pos, ids, a, b, ref) {
+  const ax = new V3().subVectors(b, a), L = ax.length(); ax.normalize(); const X = ref.clone().addScaledVector(ax, -ref.dot(ax)).normalize(), Y = new V3().crossVectors(ax, X), N = 24, M = Array.from({ length: N }, () => new V3()), z = new Array(N).fill(0), p = new V3(), q = new V3();
+  const lage = (i) => { p.fromBufferAttribute(pos, i).sub(a); return klemme(p.dot(ax) / L, 0, 1); };
+  for (const i of ids) { const k = Math.min(N - 1, Math.floor(lage(i) * N)); M[k].add(p); z[k]++; }
+  let letzte = null; for (let k = 0; k < N; k++) { if (z[k]) letzte = M[k].divideScalar(z[k]); else if (letzte) M[k].copy(letzte); }
+  const out = new Map(); for (const i of ids) { const t = lage(i), f = klemme(t * N - 0.5, 0, N - 1), k = Math.floor(f); q.lerpVectors(M[k], M[Math.min(N - 1, k + 1)], f - k); p.sub(q); out.set(i, [Math.atan2(p.dot(Y), p.dot(X)) / (Math.PI * 2) + 0.5, 1 - t]); }
+  return out;
+}
+/** Glatte Normalen über gleiche Punktlagen (auch an UV-Nähten). */
+function glatteNormalen(geo) {
+  const P = geo.attributes.position, I = geo.index, key = new Array(P.count), sum = new Map(), a = new V3(), b = new V3(), c = new V3();
+  for (let i = 0; i < P.count; i++) { const k = Math.round(P.getX(i) * 2e4) + '|' + Math.round(P.getY(i) * 2e4) + '|' + Math.round(P.getZ(i) * 2e4); key[i] = k; if (!sum.has(k)) sum.set(k, new V3()); }
+  for (let i = 0; i < I.count; i += 3) { const x = I.getX(i), y = I.getX(i + 1), z = I.getX(i + 2); a.fromBufferAttribute(P, x); b.fromBufferAttribute(P, y).sub(a); c.fromBufferAttribute(P, z).sub(a); b.cross(c); for (const q of [x, y, z]) sum.get(key[q]).add(b); }
+  const N = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const n = a.copy(sum.get(key[i])).normalize(); N[i * 3] = n.x; N[i * 3 + 1] = n.y; N[i * 3 + 2] = n.z; }
+  geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+}
+/** Kleidung aus der Körperform des Modells (einmal je Netz gerechnet, von allen Figuren geteilt).
+ *  art 'feld': Kniestutzen als eigene Schicht über dem Unterschenkel (Gruppen: Haut, Stutzen).
+ *  art 'tw': Torwarthose, Ärmel und Handschuhe = aufgepolsterter Körper (Gruppen: Haut, Hose, Ärmel, Handschuhe). */
+function kleideKoerper(netz, art) {
+  const R = RealSpieler, kn = art + '|' + netz.name; R.kleid = R.kleid || {}; if (R.kleid[kn]) return R.kleid[kn];
+  const g0 = netz.geometry, namen = netz.skeleton.bones.map(b => b.name), P0 = g0.attributes.position, N0 = g0.attributes.normal, SI = g0.attributes.skinIndex, SW = g0.attributes.skinWeight, UV0 = g0.attributes.uv, n = P0.count;
+  const teil = namen.map(k => /UpLeg|HipJoint/.test(k) ? 1 : /(Left|Right)Leg$/.test(k) ? 2 : /(Left|Right)Arm$/.test(k) ? 3 : /ForeArm$/.test(k) ? 4 : /(Left|Right)Hand|Thumb|Finger|F\d_\d/.test(k) ? 5 : 0);
+  const anteil = (i, t) => { let w = 0; for (let k = 0; k < 4; k++) if (t.includes(teil[SI.getComponent(i, k)])) w += SW.getComponent(i, k); return w; };
+  const pos = [], uv = [], si = [], sw = [], lang = [[], [], [], []], p = new V3(), q = new V3(), I = g0.index;
+  // Hosenbein reicht über den Knöchel bis auf den Schuh, Ärmelbund bis ans Handgelenk
+  const dazu = (i, d, u) => { p.fromBufferAttribute(P0, i).addScaledVector(q.fromBufferAttribute(N0, i), d); if (art === 'tw' && p.y < 0.36) { const f = glatt((0.36 - p.y) / 0.12) * anteil(i, [1, 2]); p.y -= 0.085 * f; p.z += 0.012 * f; }
+    if (art === 'feld' && u && p.y < 0.36) { const f = glatt((0.36 - p.y) / 0.13); p.y -= 0.07 * f; p.addScaledVector(q, 0.006 * f); }   // Stutzen läuft bis in den Schuhkragen
+    pos.push(p.x, p.y, p.z); if (u) uv.push(u[0], u[1]); else uv.push(UV0.getX(i), UV0.getY(i)); for (let k = 0; k < 4; k++) { si.push(SI.getComponent(i, k)); sw.push(SW.getComponent(i, k)); } return pos.length / 3 - 1; };
+  // Dicke der Schicht über der Haut (m)
+  const dicke = (i) => { if (art !== 'tw') return 0; p.fromBufferAttribute(P0, i); const y = p.y, x = Math.abs(p.x), vorn = klemme(N0.getZ(i), 0, 1);
+    const bein = anteil(i, [1, 2]), arm = anteil(i, [3, 4]), hand = anteil(i, [5]);
+    const knie = Math.exp(-(((y - 0.52) / 0.085) ** 2)), falte = Math.sin(y * 95 + p.x * 30) * 0.0025, db = 0.027 + 0.01 * glatt((y - 0.5) / 0.12) - 0.016 * glatt((y - 0.66) / 0.1) + 0.006 * glatt((0.34 - y) / 0.08) + knie * (0.008 + 0.026 * vorn) + falte;
+    const ell = Math.exp(-(((x - 0.37) / 0.05) ** 2)), da = 0.013 + 0.008 * glatt((x - 0.24) / 0.1) + 0.008 * ell + Math.sin(x * 150) * 0.0018;
+    return bein * db + arm * da + hand * 0.0035; };
+  for (let i = 0; i < n; i++) dazu(i, dicke(i), null);
+  const grp = (i) => { if (art !== 'tw') return 0; const b = anteil(i, [1, 2]), a = anteil(i, [3, 4]), h = anteil(i, [5]); return h > 0.5 ? 3 : a > 0.35 ? 2 : b > 0.35 ? 1 : 0; };
+  const gi = new Uint8Array(n); for (let i = 0; i < n; i++) gi[i] = grp(i);
+  // Abwicklung von Beinen und Armen; Dreiecke über der Naht bekommen eigene Punkte mit u + 1
+  const wickel = (ids, a, b, ref) => wickelUV(P0, ids, a, b, ref), abw = new Map(), merke = (m) => m.forEach((v, k) => abw.set(k, v));
+  for (const s of [1, -1]) {
+    const seite = (i) => P0.getX(i) * s > 0, bein = [], arm = [], wade = [];
+    for (let i = 0; i < n; i++) { if (!seite(i)) continue; if (art === 'tw') { if (anteil(i, [1, 2]) > 0.02) bein.push(i); else if (anteil(i, [3, 4]) > 0.02) arm.push(i); } else if (anteil(i, [2]) > 0.02 && P0.getY(i) < 0.56) wade.push(i); }
+    const innen = new V3(s, 0, 0);
+    if (art === 'tw') { merke(wickel(bein, new V3(s * 0.11, 0.8, 0.03), new V3(s * 0.175, 0.24, 0), innen)); merke(wickel(arm, new V3(s * 0.2, 1.46, 0), new V3(s * 0.53, 1.13, 0.21), new V3(0, 1, 0))); }
+    else merke(wickel(wade, new V3(s * 0.15, 0.472, 0.02), new V3(s * 0.18, 0.225, 0), innen));
+  }
+  const naht = new Map(), punkt = (i, u, d) => { const k = i + '|' + (u[0] > 1 ? 1 : 0); if (!naht.has(k)) naht.set(k, dazu(i, d, u)); return naht.get(k); };
+  const tri = (g, a, b, c, d) => { const U = [a, b, c].map(i => abw.get(i)); if (U.some(u => !u)) { lang[0].push(a, b, c); return; } const max = Math.max(U[0][0], U[1][0], U[2][0]); [a, b, c].forEach((i, k) => { const u = U[k]; lang[g].push(punkt(i, max - u[0] > 0.5 ? [u[0] + 1, u[1]] : u, d(i))); }); };
+  for (let k = 0; k < I.count; k += 3) {
+    const a = I.getX(k), b = I.getX(k + 1), c = I.getX(k + 2);
+    if (art === 'tw') { const g = Math.max(gi[a], gi[b], gi[c]); if (g === 1 || g === 2) tri(g, a, b, c, dicke); else lang[g].push(a, b, c); }
+    else { lang[0].push(a, b, c); const y = Math.min(P0.getY(a), P0.getY(b), P0.getY(c)); if (y < 0.48 && abw.has(a) && abw.has(b) && abw.has(c)) tri(1, a, b, c, () => 0.0055); }
+  }
+  // v der Stutzen nicht begrenzen: oberhalb des Bunds schneidet der Shader glatt ab
+  const g = new THREE.BufferGeometry(), idx = [].concat(...lang);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  g.setIndex(new THREE.Uint32BufferAttribute(idx, 1));
+  if (art === 'tw') glatteNormalen(g); else { const N = new Float32Array(pos.length); for (let i = 0; i < n; i++) { N[i * 3] = N0.getX(i); N[i * 3 + 1] = N0.getY(i); N[i * 3 + 2] = N0.getZ(i); } naht.forEach((v, k) => { const i = parseInt(k); N[v * 3] = N0.getX(i); N[v * 3 + 1] = N0.getY(i); N[v * 3 + 2] = N0.getZ(i); }); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); }
+  let st = 0; lang.forEach((l, k) => { if (l.length) g.addGroup(st, l.length, k); st += l.length; });
+  return (R.kleid[kn] = g);
+}
+/** Trikot und Hose des Torhüters: gleiche Schnitte, über dem Schutz etwas weiter. */
+function polsterNetz(netz, d) {
+  const R = RealSpieler, kn = 'polster|' + netz.uuid0; R.kleid = R.kleid || {}; if (R.kleid[kn]) return R.kleid[kn];
+  const g = netz.geometry.clone(), P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + N.getX(i) * d, P.getY(i) + N.getY(i) * d, P.getZ(i) + N.getZ(i) * d);
+  if (netz.uuid0 === 'Hose') { for (let i = 0; i < P.count; i++) { const y = P.getY(i), f = glatt((0.92 - y) / 0.14); P.setY(i, y - 0.1 * f); } }   // Hosenansatz bis über den Oberschenkel, damit beim Knien keine Lücke entsteht
+  if (netz.uuid0 === 'Trikot') { for (let i = 0; i < P.count; i++) { const y = P.getY(i), f = glatt((1.12 - y) / 0.16); P.setXYZ(i, P.getX(i) * (1 + 0.04 * f), y - 0.05 * f, P.getZ(i) + (P.getZ(i) - 0.03) * 0.06 * f); } }
+  P.needsUpdate = true; return (R.kleid[kn] = g);
+}
+/** Stoff der Torwarthose bzw. der Ärmel: gesteppte Polster, Kontraststreifen außen in den Vereinsfarben. */
+function twStoffTextur(grund, f1, f2, aermel) {
+  return texMerken(['tws', grund, f1, f2, aermel ? 1 : 0].join('|'), () => {
+    const [c, g] = leinwand(512, 512); g.fillStyle = grund; g.fillRect(0, 0, 512, 512);
+    const u = aermel ? 256 : 256;   // Außenseite
+    const oben = aermel ? 0 : 215, bahn = (x, b, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(u + x, 512); g.lineTo(u + x + b, 512); g.lineTo(u + x + b, oben + 40 - (x + b) * 0.8); g.lineTo(u + x, oben + 40 - x * 0.8); g.fill(); };   // Hose: Streifen nur am Unterschenkel, schräg angeschnitten
+    bahn(-34, 68, f1); bahn(-46, 9, f2); bahn(37, 9, f2);
+    if (!aermel) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(60, 205, 136, 120); g.strokeStyle = f2; g.lineWidth = 3; g.strokeRect(60, 205, 136, 120); }   // Kniepolster vorn
+    g.fillStyle = f2; g.fillRect(0, 492, 512, 6);
+    const t = texturAus(c); t.wrapS = THREE.RepeatWrapping; return t;
+  });
 }
 class RealFigur {
   constructor(fig) {
@@ -2846,8 +2929,69 @@ class RealFigur {
     this.gang = K.gang; this.drib = K.dribbel; this.arm = K.arm; this.bein = K.bein; this.kopfRuhe = K.kopfRuhe; this.zehBoden = K.zehBoden;
     // Ruhelage aller Knochen: wird vor jeder Auswertung wiederhergestellt (Clips ohne Spur für einen Knochen sollen keine IK-Korrekturen erben)
     this.ruhe = K.ruhe.map(([n, p, q]) => [this.b[n], p, q]);
-    this.ph = Math.random(); this.v = 0; this.tStehen = Math.random() * 4; this.fig = null; this.farbSig = '';
+    this.ph = fig.torwart ? 0 : Math.random(); this.v = 0; this.tStehen = fig.torwart ? 0 : Math.random() * 4; this.fig = null; this.farbSig = '';
+    if (fig.torwart) this.torwartKleid(fig); else if (Config.animation.realStutzen !== false) this.stutzenKleid(fig);
     this.an(fig);
+  }
+  stutzenKleid(fig) {
+    const k = this.netze.find(m => m.material === this.mats.Haut); if (!k) return;
+    k.geometry = kleideKoerper(k, 'feld');
+    const m = this.mats.Stutzen = new THREE.MeshStandardMaterial({ roughness: 0.92, normalMap: stoffNormal(), normalScale: new THREE.Vector2(0.4, 0.4) }); m.name = 'Stutzen'; m.map = fig.mats.stutzen.map;
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'if (vMapUv.y > 0.965) discard;\n#include <map_fragment>'); };
+    k.material = [this.mats.Haut, m];
+  }
+  /** Torwartkleidung: gepolsterte lange Hose, lange Ärmel, Handschuhe; Maske, Gitter und Halsschutz der bisherigen Figur sitzen auf dem Kopf des Modells. */
+  torwartKleid(fig) {
+    const k = this.netze.find(m => m.material === this.mats.Haut), fm = fig.mats, st = steppNormal().clone(); st.repeat.set(5, 6); st.needsUpdate = true;
+    const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.82, normalMap: st, normalScale: new THREE.Vector2(0.55, 0.55) }, o));
+    this.mats.TwHose = M({}); this.mats.TwArm = M({}); this.mats.TwHand = new THREE.MeshStandardMaterial({ color: '#e9e9e6', roughness: 0.8 });
+    k.geometry = kleideKoerper(k, 'tw'); k.material = [this.mats.Haut, this.mats.TwHose, this.mats.TwArm, this.mats.TwHand];
+    for (const n of this.netze) { if (n.material === this.mats.Haare) n.visible = false; if (n.material === this.mats.Trikot || n.material === this.mats.Hose) { n.uuid0 = n.material.name; n.geometry = polsterNetz(n, n.material === this.mats.Trikot ? 0.014 : 0.02); } }
+    this.helmTeile = []; fig.objekt.traverse(o => { if (o.isMesh && [fm.helm, fm.gitter, fm.halsschutz].includes(o.material)) this.helmTeile.push(o); });
+  }
+  twFarben(fig) {
+    const D = fig.trikotDaten; if (!D) return; const f1 = D.F.primaer, f2 = helligkeit(f1) > 0.8 ? D.F.sekundaer : '#f2f2ef', sig = f1 + f2; if (sig === this.twSig) return; this.twSig = sig;
+    for (const [m, a] of [[this.mats.TwHose, false], [this.mats.TwArm, true]]) { const leer = !m.map; m.map = twStoffTextur('#1b1e25', f1, f2, a); if (leer) m.needsUpdate = true; }
+  }
+  /** Torhüter: Das Modell übernimmt je Bild die Haltung der Spielfigur (Becken, Rumpf, Kopf, Hände, Füße) – die Paraden bleiben spielmechanisch exakt –,
+   *  Knie und Ellbogen per IK mit den Maßen des Modells, Knie liegen auf dem Boden auf. */
+  posiereTorwart() {
+    const fig = this.fig; this.offen = false; if (!fig || !fig.objekt.visible) return; this.dtSumme = 0;
+    this.faerben(); this.trikotSetzen(fig); this.twFarben(fig); if (this.mats.Hose) this.mats.Hose.color.set('#1b1e25');
+    const J = fig.j, B = this.b, W = (o) => o.getWorldPosition(new V3()), QW = (o) => o.getWorldQuaternion(new Q4()), gr = fig.groesse || 1;
+    for (const [k, p, q] of this.ruhe) { k.position.copy(p); k.quaternion.copy(q); }
+    this.obj.scale.setScalar(gr); this.obj.updateMatrixWorld(true);
+    if (!this.ruheW) { const inv = QW(this.obj).invert(); this.ruheW = {}; for (const n in B) this.ruheW[n] = inv.clone().multiply(QW(B[n])); }
+    const wie = (n, q) => setzeWeltQuat(B[n], q.clone().multiply(this.ruheW[n])), qB = QW(J.becken), qO = QW(J.brust), qK = QW(J.kopf), zw = (a, b, t) => a.clone().slerp(b, t), sk = this.obj.scale.x;
+    const setzeHuefte = (p) => { B.Hips.position.copy(B.Hips.parent.worldToLocal(p.clone())); B.Hips.updateMatrixWorld(true); };
+    const hP = W(J.becken).add(new V3(0, 0.035 * gr, 0).applyQuaternion(qB));
+    wie('Hips', qB); setzeHuefte(hP);
+    const kniet = Math.min(W(J.knieL).y, W(J.knieR).y) < 0.24, heb = { L: 0, R: 0 }, beine = () => { let tief = -9; for (const [n, l, s] of [['L', 'Left', 1], ['R', 'Right', -1]]) {
+      const z = W(J['fuss' + n]); z.y = Math.max(z.y, 0.075);
+      this.ik2(B[l + 'UpLeg'], B[l + 'Leg'], B[l + 'Foot'], z, W(J['knie' + n]).lerp(W(J['huefte' + n]), -0.5).add(_rv[3].set(0, heb[n], 0)), this.bein[l][0] * sk, this.bein[l][1] * sk);
+      this.obj.updateMatrixWorld(true); const t = 0.1 * gr - W(B[l + 'Leg']).y; heb[n] = klemme(heb[n] + t * 1.5, 0, 0.5); tief = Math.max(tief, t); } return kniet ? tief : Math.max(0, tief); };   // > 0: Knie im Boden, < 0: Knie schwebt
+    let hub = 0; for (let i = 0; i < 5; i++) { const t = beine(); if (Math.abs(t) < 0.004) break; hub = klemme(hub + t, -0.12, 0.12); setzeHuefte(hP.clone().setY(hP.y + hub)); if (i === 4) beine(); }
+    for (const [n, l] of [['L', 'Left'], ['R', 'Right']]) wie(l + 'Foot', QW(J['fuss' + n]));
+    wie('LowerBack', zw(qB, qO, 0.35)); wie('Spine', zw(qB, qO, 0.7)); wie('Spine1', qO);
+    wie('Neck', zw(qO, qK, 0.3)); wie('Neck1', zw(qO, qK, 0.55)); wie('Head', qK); this.obj.updateMatrixWorld(true);
+    for (const [n, l] of [['L', 'Left'], ['R', 'Right']]) {
+      const o = B[l + 'Arm'], u = B[l + 'ForeArm'], h = B[l + 'Hand'], ziel = W(J['hand' + n]), qh = QW(J['hand' + n]);
+      this.fingerInfo(n); this.obj.updateMatrixWorld(true);
+      this.ik2(o, u, h, ziel, W(J['ellbogen' + n]), this.arm[n][0] * sk, this.arm[n][1] * sk); this.obj.updateMatrixWorld(true);
+      const zeig = new V3(0, -1, 0).applyQuaternion(qh), innen = new V3(0, 0, 1).applyQuaternion(qh);
+      const flaeche = () => { const D = W(B[l + 'F3_1']).sub(W(h)).normalize(), N = new V3().crossVectors(W(B[l + 'F5_1']).sub(W(B[l + 'F2_1'])), D).normalize(); if (W(B[l + 'F1_3']).sub(W(B[l + 'F2_1'])).dot(N) < 0) N.negate(); return { D, N }; };
+      const richt = () => { dreheWelt(h, W(B[l + 'F3_1']).sub(W(h)), zeig); this.obj.updateMatrixWorld(true); const { D, N } = flaeche(), z = innen.clone().addScaledVector(D, -innen.dot(D)).normalize(); return { D, w: Math.atan2(N.clone().cross(z).dot(D), N.dot(z)) }; };
+      let a = richt(); const fa = W(h).sub(W(u)).normalize();
+      setzeWeltQuat(u, new Q4().setFromAxisAngle(fa, klemme(a.w, -1.6, 1.6) * 0.55).multiply(QW(u))); this.obj.updateMatrixWorld(true);
+      a = richt(); setzeWeltQuat(h, new Q4().setFromAxisAngle(a.D, a.w).multiply(QW(h)));
+      this.faust(n, 0.22);
+    }
+    this.obj.updateMatrixWorld(true);
+    // Maske auf den Kopf des Modells setzen (Kopfmitte des Modells ↔ Kopfmitte der Spielfigur)
+    const kopfMitte = W(B.Head).add(new V3(...(Config.animation.realMaske || [0, 0.03, 0.03])).multiplyScalar(gr).applyQuaternion(qK));
+    for (const o of this.helmTeile) { o.visible = true; const hals = o.material === fig.mats.halsschutz; if (!o.userData.r0) o.userData.r0 = o.position.clone();
+      const sMaske = hals ? 1.02 : (Config.animation.realMaskeGroesse ?? 1.04), ziel = hals ? W(B.Neck1).add(new V3(0, -0.035, 0.0).applyQuaternion(QW(J.hals))) : kopfMitte;
+      o.position.copy(o.parent.worldToLocal(ziel.clone())); o.scale.setScalar(sMaske); o.updateMatrixWorld(true); }
   }
   /** Schuss nach Motion Capture (Golfschwung CMU 64_08): Ausholen bis zum höchsten Punkt je nach Kraft, Schlag bis zum Treffpunkt,
    *  kurzer Ausschwung. Liefert das Gewicht des Clips (Becken, Beine, Rumpf); Arme und Schläger bleiben bei der Spielmechanik.
@@ -2941,7 +3085,7 @@ class RealFigur {
     const mit = D && Config.animation.realNummern !== false, sig = mit ? [D.F.primaer, D.F.sekundaer, D.F.muster, D.nummer, D.name, D.kuerzel, texSkala()].join('|') : 'farbe|' + fig.teamFarben.trikot;
     if (sig === this.trikotSig) return;
     // höchstens eine neue Textur je 60 ms (beim Spielstart kommen zehn Spieler zugleich); bis dahin Teamfarbe ohne Aufdruck
-    if (mit && !_texCache.has(['mtr', D.F.primaer, D.F.sekundaer, D.F.muster, D.nummer, D.name, D.kuerzel, texSkala()].join('|'))) {
+    if (mit && !_texCache.has(['mtr', D.F.primaer, D.F.sekundaer, D.F.muster + (D.F.gepolstert ? '+' : ''), D.nummer, D.name, D.kuerzel, texSkala()].join('|'))) {
       const jetzt = performance.now(); if (!Bild.ohneRender && jetzt - (RealSpieler.texZeit || 0) < 60) { if (!T.map) T.color.set(fig.teamFarben.trikot); return; }
       RealSpieler.texZeit = jetzt;
     }
@@ -3133,11 +3277,12 @@ class RealFigur {
   aus() {
     const fig = this.fig; if (!fig) return;
     for (const [o, v] of this.verdeckt) o.visible = v;
+    for (const o of this.helmTeile || []) if (o.userData.r0) { o.position.copy(o.userData.r0); o.scale.setScalar(1); }
     fig.wurzel.remove(this.obj); fig.real = null; this.fig = null; this.verdeckt = [];
   }
   anwenden(ctx) {
     const fig = this.fig; if (!fig) return;
-    if (Config.animation.realSpieler === false) { this.aus(); return; }
+    if (Config.animation.realSpieler === false || (fig.torwart && Config.animation.realTorwart === false)) { this.aus(); return; }
     if (!fig.objekt.visible) return;
     for (const e of this.verdeckt) e[0].visible = false;
     // Posiert wird einmal je Bild direkt vor dem Zeichnen (RealSpieler.vorBild): die Simulation rechnet öfter (120 Hz), gezeigt wird ihr letzter Stand
@@ -3146,6 +3291,7 @@ class RealFigur {
     if (Bild.ohneRender) this.posiere();   // Prüfmodus ohne Zeichnen: sofort
   }
   posiere() {
+    if (this.fig && this.fig.torwart) { this.posiereTorwart(); return; }
     const fig = this.fig; this.offen = false; if (!fig || !fig.objekt.visible) return;
     this.faerben();
     const dt = Math.min(this.dtSumme, 0.1), vRoh = this.vRoh; this.dtSumme = 0;
@@ -3192,7 +3338,7 @@ class RealFigur {
     this.obj.scale.setScalar(fig.groesse || 1);
     this.obj.updateMatrixWorld(true);
     // Teamfarben
-    if (fig.teamFarben) { this.trikotSetzen(fig); this.mats.Hose && this.mats.Hose.color.set(fig.teamFarben.hose); }
+    if (fig.teamFarben) { this.trikotSetzen(fig); this.mats.Hose && this.mats.Hose.color.set(fig.teamFarben.hose); if (this.mats.Stutzen && this.mats.Stutzen.map !== fig.mats.stutzen.map) this.mats.Stutzen.map = fig.mats.stutzen.map; }
     const J = fig.j, B = this.b, wStand = 1 - klemme(this.v / G[0].v, 0, 1),   /* Umtreten beim Drehen zählt nicht als Gehen: Hocke bleibt */ wq = fig.wurzel.getWorldQuaternion(new Q4());
     // Schuss: Körper seitlich zur Schussrichtung (Schulter zum Ziel) – der Golfschwung ist quer zur Blickrichtung aufgenommen
     const wqK = wq.clone();
@@ -3321,7 +3467,7 @@ class RealFigur {
         this.losgelassen = this.faustAbstand(untenH, ferse, dir) > 0.05;
         if (this.losgelassen) this.faust(untenH, 0.35);
       }
-      if (freiAuf) { for (const [k, q] of freiAuf) k.quaternion.slerp(q, this.wEin); this.obj.updateMatrixWorld(true); if (this.wEin > 0.5) { this.losgelassen = true; this.faust(untenH, 0.3); } }
+      if (freiAuf) { for (const [k, q] of freiAuf) k.quaternion.slerp(q, this.wEin); this.obj.updateMatrixWorld(true); if (this.wEin > 0.5 || (this.fingerInfo(untenH) && this.faustAbstand(untenH, ferse, dir) > 0.05)) { this.losgelassen = true; this.faust(untenH, 0.3); } }   // Finger öffnen, sobald die Hand den Schaft verlässt
       if (armAuf) this.jubelSchlaeger(armAuf, we > wj ? 'L' : obenH, wArm, Ls);   // Enttäuschung: Schläger hängt in der linken Hand
     }
     this.polQ = null;
@@ -3627,41 +3773,42 @@ const POSEN_TORWART = {
     const P = basisPose(), lean = klemme(e.lokVel.x * 0.06, -0.15, 0.15);
     // Rutschen auf den Knien: beim Verschieben wechseln die Knie leicht die Last (kleine Wippbewegung)
     const g = Math.sin(t * 13) * Math.min(1, Math.hypot(e.lokVel.x, e.lokVel.z) / 1.6);
-    P.hoehe = 0.6 + Math.sin(t * 2.4) * 0.006 + Math.abs(g) * 0.012; P.pitch = 0.06; P.beuge = 0.18; P.roll = -lean + g * 0.035; P.fW = 1; P.fNeig = 1.5;
-    P.fL = [0.2, 0.075 + Math.max(0, g) * 0.03, -0.42]; P.fR = [-0.2, 0.075 + Math.max(0, -g) * 0.03, -0.42]; P.knL = [0.25, -0.6, 1]; P.knR = [-0.25, -0.6, 1];
-    P.hL = [0.42, 0.52, 0.22]; P.hR = [-0.42, 0.52, 0.22]; P.elL = [1, -0.3, -0.4]; P.elR = [-1, -0.3, -0.4];
+    P.hoehe = 0.53 + Math.sin(t * 2.4) * 0.006 + Math.abs(g) * 0.012; P.pitch = 0.26; P.beuge = 0.34; P.bz = -0.08;   // wie im echten Spiel: Gesäß Richtung Fersen, Oberkörper vor, Hände offen vor dem Körper
+    P.roll = -lean + g * 0.035; P.fW = 1; P.fNeig = 1.5;
+    P.fL = [0.3, 0.075 + Math.max(0, g) * 0.03, -0.4]; P.fR = [-0.3, 0.075 + Math.max(0, -g) * 0.03, -0.4]; P.knL = [0.3, -0.6, 1]; P.knR = [-0.3, -0.6, 1];
+    P.hL = [0.45, 0.46, 0.34]; P.hR = [-0.45, 0.46, 0.34]; P.elL = [1, -0.3, -0.4]; P.elR = [-1, -0.3, -0.4];
     return P;
   },
   butterfly(e, t) {
-    const P = POSEN_TORWART.grund(e, t), u = glatt(t / 0.16); P.hoehe = mix(0.6, 0.44, u); P.beuge = 0.25;
-    P.fL = [mix(0.2, 0.62, u), 0.075, mix(-0.42, -0.2, u)]; P.fR = [mix(-0.2, -0.62, u), 0.075, mix(-0.42, -0.2, u)];
-    P.knL = [-0.2, -0.8, 1]; P.knR = [0.2, -0.8, 1]; P.hL = [0.5, 0.42, 0.25]; P.hR = [-0.5, 0.42, 0.25];
+    const P = POSEN_TORWART.grund(e, t), u = glatt(t / 0.16); P.hoehe = mix(P.hoehe, 0.44, u); P.beuge = 0.25;
+    P.fL = [mix(0.3, 0.62, u), 0.075, mix(-0.4, -0.2, u)]; P.fR = [mix(-0.3, -0.62, u), 0.075, mix(-0.4, -0.2, u)];
+    P.knL = [-0.2, -0.8, 1]; P.knR = [0.2, -0.8, 1]; P.hL = [mix(0.45, 0.54, u), mix(0.46, 0.33, u), 0.3]; P.hR = [mix(-0.45, -0.54, u), mix(0.46, 0.33, u), 0.3];
     return P;
   },
   hecht(e, t, p) {
     const P = POSEN_TORWART.grund(e, t), d = p.seite, hoch = p.hoehe > 0.65, u = glatt(t / 0.3);
-    const roll = -d * (hoch ? 0.95 : 1.28) * u; P.roll = roll; P.hoehe = mix(0.6, hoch ? 0.84 : 0.56, u); P.pitch = 0.0; P.beuge = 0.05;
+    const roll = -d * (hoch ? 0.95 : 1.28) * u; P.roll = roll; P.hoehe = mix(P.hoehe, hoch ? 0.84 : 0.56, u); P.bz *= 1 - u; P.pitch = 0.26 * (1 - u); P.beuge = mix(0.34, 0.05, u);
     P.seit = d * 0.3 * u; P.twist = d * 0.1;
     P.fL = knieVerdreh([0.2 + d * 0.1 * u, 0.075, -0.42], roll * 0.9); P.fR = knieVerdreh([-0.2 + d * 0.1 * u, 0.075, -0.42], roll * 0.9);
     P.fL[1] = Math.max(0.08, P.fL[1] + 0.05 * u); P.fR[1] = Math.max(0.08, P.fR[1] + 0.05 * u);
     const z = e.zielLokal; const vorn = d > 0 ? 'hL' : 'hR', hinten = d > 0 ? 'hR' : 'hL';
-    P[vorn] = [mix(d * 0.42, z.x, u), mix(0.52, z.y, u), mix(0.22, z.z + 0.05, u)];
-    P[hinten] = [mix(-d * 0.42, z.x - d * 0.16, u), mix(0.52, z.y - 0.06, u), mix(0.22, z.z + 0.1, u)];
+    P[vorn] = [mix(d * 0.45, z.x, u), mix(0.46, z.y, u), mix(0.34, z.z + 0.05, u)];
+    P[hinten] = [mix(-d * 0.45, z.x - d * 0.16, u), mix(0.46, z.y - 0.06, u), mix(0.34, z.z + 0.1, u)];
     return P;
   },
   fuss(e, t, p) {
     const P = POSEN_TORWART.grund(e, t), d = p.seite, u = glatt(t / 0.2);
-    P.roll = -d * 0.32 * u; P.hoehe = mix(0.6, 0.47, u); P.bx = d * 0.18 * u;
+    P.roll = -d * 0.32 * u; P.hoehe = mix(P.hoehe, 0.47, u); P.bx = d * 0.18 * u;
     const bein = d > 0 ? 'fL' : 'fR', knie = d > 0 ? 'knL' : 'knR';
     P[bein] = [mix(d * 0.2, d * 0.98, u), 0.08, mix(-0.42, 0.12, u)]; P[knie] = [d * 0.2, 1, 0.6];
     const z = e.zielLokal, vorn = d > 0 ? 'hL' : 'hR';
-    P[vorn] = [mix(d * 0.42, klemme(z.x, -1.2, 1.2), u), mix(0.52, Math.max(0.2, z.y + 0.1), u), 0.25];
+    P[vorn] = [mix(d * 0.45, klemme(z.x, -1.2, 1.2), u), mix(0.46, Math.max(0.2, z.y + 0.1), u), 0.25];
     return P;
   },
   fangen(e, t, p) {
     const P = POSEN_TORWART.grund(e, t), z = e.zielLokal, u = glatt(t / 0.16);
-    P.hoehe = mix(0.6, klemme(0.6 + (z.y - 0.9) * 0.5, 0.55, 0.86), u); P.beuge = 0.1;
-    P.hL = [mix(0.42, z.x + 0.07, u), mix(0.52, z.y, u), mix(0.22, z.z + 0.05, u)]; P.hR = [mix(-0.42, z.x - 0.07, u), mix(0.52, z.y, u), mix(0.22, z.z + 0.05, u)];
+    P.hoehe = mix(P.hoehe, klemme(0.6 + (z.y - 0.9) * 0.5, 0.55, 0.86), u); P.beuge = mix(0.34, 0.1, u); P.pitch = mix(0.26, 0.08, u); P.bz *= 1 - u;
+    P.hL = [mix(0.45, z.x + 0.07, u), mix(0.46, z.y, u), mix(0.34, z.z + 0.05, u)]; P.hR = [mix(-0.45, z.x - 0.07, u), mix(0.46, z.y, u), mix(0.34, z.z + 0.05, u)];
     if (p.gefangen) { P.hL = [0.08, 0.72, 0.32]; P.hR = [-0.08, 0.72, 0.32]; P.beuge = 0.35; }
     return P;
   },
@@ -3669,15 +3816,15 @@ const POSEN_TORWART = {
   /** Herausspringen: Körper kippt nach vorn, Arme strecken sich zum Ball, Beine schieben nach hinten weg. */
   raus(e, t, p) {
     const P = POSEN_TORWART.grund(e, t), u = glatt(t / 0.35), z = e.zielLokal;
-    P.hoehe = mix(0.6, 0.3, u); P.pitch = mix(0.06, 1.2, u); P.beuge = 0.05; P.kopfNick = -0.5 * u;
+    P.hoehe = mix(P.hoehe, 0.3, u); P.bz = 0; P.pitch = mix(0.26, 1.2, u); P.beuge = 0.05; P.kopfNick = -0.5 * u;
     const zx = klemme(z.x, -0.5, 0.5);
-    P.hL = [mix(0.42, zx + 0.2, u), mix(0.52, 0.1, u), mix(0.22, 1.0, u)]; P.hR = [mix(-0.42, zx - 0.2, u), mix(0.52, 0.1, u), mix(0.22, 1.0, u)];
+    P.hL = [mix(0.45, zx + 0.2, u), mix(0.46, 0.1, u), mix(0.34, 1.0, u)]; P.hR = [mix(-0.45, zx - 0.2, u), mix(0.46, 0.1, u), mix(0.34, 1.0, u)];
     P.elL = [0.8, -0.2, 0.3]; P.elR = [-0.8, -0.2, 0.3];
     P.fL = [0.2, 0.075, mix(-0.42, -0.7, u)]; P.fR = [-0.2, 0.075, mix(-0.42, -0.7, u)]; P.knL = [0.2, -0.3, 1]; P.knR = [-0.2, -0.3, 1];
     return P;
   },
   liegtVorn(e, t, p) {
-    const P = POSEN_TORWART.grund(e, t); P.hoehe = 0.27; P.pitch = 1.3; P.beuge = 0.05; P.kopfNick = -0.6;
+    const P = POSEN_TORWART.grund(e, t); P.bz = 0; P.hoehe = 0.27; P.pitch = 1.3; P.beuge = 0.05; P.kopfNick = -0.6;
     P.hL = [0.3, 0.08, 0.95]; P.hR = [-0.3, 0.08, 0.95]; P.elL = [0.8, -0.1, 0.2]; P.elR = [-0.8, -0.1, 0.2];
     P.fL = [0.22, 0.075, -0.72]; P.fR = [-0.22, 0.075, -0.72]; P.knL = [0.2, -0.2, 1]; P.knR = [-0.2, -0.2, 1];
     if (e.gefangen) { P.hL = [0.1, 0.1, 0.82]; P.hR = [-0.1, 0.1, 0.82]; }
@@ -3876,7 +4023,7 @@ class Schuetze {
     if (this.trick && this.trick.name === 'drehung') this.yaw += this.drehRate * dt; else this.yaw = winkelDaempf(this.yaw, zielYaw, this.zustand === 'laden' || this.zustand === 'taeuschung' ? 5 : 7, dt);
     // Ballführung
     zuLokal(this.lokBall, ball.p, this.pos, this.yaw);
-    if (Math.abs(this.lokBall.x) > 0.06) this.ballSeite = Math.sign(this.lokBall.x);
+    if (Math.abs(this.lokBall.x) > 0.06 && !(this.zustand === 'laden' && !this.kontrolle)) this.ballSeite = Math.sign(this.lokBall.x);
     if (this.kontrolle) { this.fuehreBall(dt, ball); zuLokal(this.lokBall, ball.p, this.pos, this.yaw); }
     const erwartet = !this.kontrolle && welt.match && this.erwarteBall(ball, dt);
     this.annahmeW = daempf(this.annahmeW, erwartet ? 1 : 0, erwartet ? 12 : 8, dt);
@@ -4005,13 +4152,15 @@ class Schuetze {
       animParam: { typ, seite, start: P.kelle.slice(), kontakt, neu: true } };
     this.schussU = 0; this.abgeschossen = false; this.setzeZustand('schuss'); this.zielAbsicht.aktiv = true;
   }
+  /** Ballpunkt für Schlag und Pass, höchstens 1,1 m vor dem Körper: Ist der Ball noch unterwegs zum Spieler, schwingt der Schläger am Körper statt dem Ball hinterherzuspringen. */
+  ballReichweite() { const x = this.lokBall.x, z = this.lokBall.z, l = Math.hypot(x, z), k = l > 1.1 ? 1.1 / l : 1; return [x * k, z * k]; }
   starteSchuss(A) {
     const typ = this.schussTyp(this.power, A.lupfer);
     const seite = this.ballSeite, P = this.anim.letzte || basisPose();
     const zielLok = zuLokal(_b, _c.set(TOR.x, 0, A.zielZ), this.pos, this.yaw).normalize();
     const push = [zielLok.x, zielLok.z], d = BALLD.r + 0.013;
     const mitziehen = typ !== 'schlag' && typ !== 'zorro';
-    const bs = [this.lokBall.x, typ === 'zorro' ? this.lokBall.y : BALLD.r, this.lokBall.z];
+    const [bx, bz] = this.ballReichweite(), bs = [bx, typ === 'zorro' ? this.lokBall.y : BALLD.r, bz];
     const bk = mitziehen ? [bs[0] + push[0] * 0.28, BALLD.r, bs[2] + push[1] * 0.28] : bs.slice();
     const kontakt = typ === 'zorro' ? [bk[0], Math.max(0.03, bk[1] - BALLD.r - 0.01), bk[2]] : [bk[0] - push[0] * d, 0.035, bk[2] - push[1] * d];
     this.schuss = { typ, power: this.power, zielZ: A.zielZ, zielY: A.zielY, rueckhand: seite !== this.s, mitziehen, ballStart: bs, ballKontakt: bk,
@@ -4059,7 +4208,7 @@ class Schuetze {
   passStart(v) {
     const seite = this.ballSeite, P = this.anim.letzte || basisPose();
     const zl = zuLokal(_b, _c.copy(this.pos).addScaledVector(_d.copy(v).setY(0).normalize(), 1), this.pos, this.yaw); zl.y = 0; zl.normalize();
-    const push = [zl.x, zl.z], d = BALLD.r + 0.013, bs = [this.lokBall.x, BALLD.r, this.lokBall.z], bk = [bs[0] + push[0] * 0.18, BALLD.r, bs[2] + push[1] * 0.18];
+    const push = [zl.x, zl.z], d = BALLD.r + 0.013, [bx, bz] = this.ballReichweite(), bs = [bx, BALLD.r, bz], bk = [bs[0] + push[0] * 0.18, BALLD.r, bs[2] + push[1] * 0.18];
     this.schuss = { typ: 'pass', power: 0.3, passV: v.clone(), rueckhand: seite !== this.s, mitziehen: true, ballStart: bs, ballKontakt: bk,
       animParam: { typ: 'pass', seite, start: P.kelle.slice(), kontakt: [bk[0] - push[0] * d, 0.035, bk[2] - push[1] * d], neu: true } };
     this.schussU = 0; this.abgeschossen = false; this.setzeZustand('schuss');
@@ -4083,6 +4232,7 @@ class Torwart {
     this.fig = figur; this.daten = daten; this.anim = new AnimMaschine(POSEN_TORWART);
     this.pos = new V3(); this.ppos = new V3(); this.vel = new V3(); this.yaw = -Math.PI / 2; this.pyaw = this.yaw;
     this.lokVel = new V3(); this.zielWelt = new V3(); this.zielLokal = new V3(); this.dreh = false; this.reset();
+    RealSpieler.aktivieren(figur);
   }
   reset() {
     this.pos.set(TOR.x - 0.3, 0, 0); this.ppos.copy(this.pos); this.vel.set(0, 0, 0); this.zustand = 'grund'; this.t = 0; this.aktion = null;
