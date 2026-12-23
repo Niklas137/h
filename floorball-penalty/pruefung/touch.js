@@ -2,7 +2,7 @@
 const { devices } = require('playwright');
 const { start, DATEI } = require('./lib');
 (async () => {
-  const { b, p, logs } = await start({ ctx: { ...devices['Pixel 7 landscape'] }, einst: { tutorial: true, wiederholung: false } });
+  const { b, p, logs } = await start({ ctx: { ...devices['Pixel 7 landscape'] }, einst: { tutorial: true, wiederholung: false, touchSteuerung: 'gesten' } });   // Gesten-Bedienung; das Handy-Gamepad prüft pad.js
   const cdp = await p.context().newCDPSession(p);
   const touch = (type, punkte) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: punkte.map(([x, y, id]) => ({ x, y, id })) });
   const screenOf = (z, y) => p.evaluate(([z, y]) => { const F = window.__fps; F.kamera.updateMatrixWorld(); const v = new F.V3(16.5, y, z).project(F.kamera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight + 70 }; }, [z, y]);

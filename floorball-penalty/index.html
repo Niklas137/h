@@ -127,6 +127,19 @@ body.match #hudInfo b{ font-variant-numeric:tabular-nums; }
 #trickLeiste{ position:absolute; right:max(.8rem,env(safe-area-inset-right)); bottom:calc(max(.8rem,env(safe-area-inset-bottom)) + 2.6rem); display:flex; flex-direction:column; gap:.45rem; pointer-events:auto; }
 .trickKnopf{ min-width:7.2rem; min-height:2.9rem; border-radius:2rem; border:1px solid var(--rand); background:var(--panel); font-weight:800; font-size:.95rem; touch-action:none; }
 .trickKnopf:active{ background:var(--akzent); color:#111; }
+/* Handy-Steuerung im Gamepad-Stil: fester Stick links, runde Knöpfe rechts (A/B/X/Y), Schulterknöpfe LB/LT links und RB/RT rechts */
+#padSteuer{ position:absolute; inset:0; pointer-events:none; }
+#padSteuer .pk{ position:absolute; pointer-events:auto; touch-action:none; width:3.5rem; height:3.5rem; border-radius:50%; border:2px solid rgba(255,255,255,.6);
+  background:rgba(8,14,28,.42); color:#fff; font-weight:900; font-size:1.2rem; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1;
+  -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; box-shadow:0 2px 8px rgba(0,0,0,.35); }
+#padSteuer .pk small{ font-size:.52rem; font-weight:700; margin-top:.18rem; letter-spacing:.02em; opacity:.9; }
+#padSteuer .pk.gross{ width:4.5rem; height:4.5rem; font-size:1.5rem; }
+#padSteuer .pk.schulter{ width:3rem; height:2.4rem; border-radius:.8rem; font-size:.85rem; }
+#padSteuer .pk[data-k="A"]{ border-color:#5fd068; } #padSteuer .pk[data-k="B"]{ border-color:#ff6b6b; }
+#padSteuer .pk[data-k="X"]{ border-color:#5aa8ff; } #padSteuer .pk[data-k="Y"]{ border-color:#ffd23f; }
+#padSteuer .pk.an{ background:rgba(255,210,60,.9); color:#111; scale:.93; }
+#joystick.fest{ border:2px solid rgba(255,255,255,.55); background:rgba(8,14,28,.32); }
+
 .trickKnopf.raus{ background:var(--schlecht); color:#fff; min-height:3.6rem; font-size:1.15rem; }
 #steuerHinweis{ position:absolute; bottom:max(.6rem,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); display:flex; flex-wrap:wrap; justify-content:center; gap:.3rem .8rem;
   color:var(--mute); font-size:.8rem; background:rgba(4,8,16,.6); padding:.35rem .8rem; border-radius:.6rem; width:max-content; max-width:min(96vw,72rem); transition:opacity .6s; }
@@ -361,7 +374,7 @@ const TEXTE = {
     banner_sieg: 'gewinnt das Shootout', 
     wiederholung: 'WIEDERHOLUNG', ueberspringen: 'Tippen zum Überspringen',
     // Steuerhinweise im Spiel: [Taste/Geste, Bedeutung]
-    h_laufen: 'Laufen', h_zielen: 'Zielen', h_kraft: 'Kraft aufladen', h_schuss: 'Schuss', h_lupfer: 'Lupfer', h_tricks: 'Tricks', h_torraum: 'Im Torraum bewegen', h_parade: 'Parade', h_zuschauen: 'KI gegen KI',
+    h_laufen: 'Laufen', h_pad_schuss: 'Schuss (halten = Kraft, dabei ziehen = zielen)', h_zielen: 'Zielen', h_kraft: 'Kraft aufladen', h_schuss: 'Schuss', h_lupfer: 'Lupfer', h_tricks: 'Tricks', h_torraum: 'Im Torraum bewegen', h_parade: 'Parade', h_zuschauen: 'KI gegen KI',
     g_maus: 'Maus', g_halten: 'Maustaste halten', g_loslassen: 'Loslassen', g_rechtsklick: 'Rechtsklick', g_klick_tor: 'Klick ins Tor', g_klick_ball: 'Klick auf den Ball',
     g_links: 'Links: Joystick', g_rechts: 'Rechts: Finger', g_finger_halten: 'Halten', g_hochwischen: 'Hochwischen', g_doppeltipp: 'Doppeltipp', g_knoepfe: 'Knöpfe', g_tipp_tor: 'Tipp ins Tor', g_tipp_ball: 'Tipp auf den Ball',
     typ_handgelenk: 'Handgelenkschuss', typ_schlenzer: 'Schlenzer', typ_schlag: 'Schlagschuss', typ_lupfer: 'Lupfer', typ_zorro: 'Zorro',
@@ -395,7 +408,7 @@ const TEXTE = {
     team_loeschen_frage: 'Team „{n}“ wirklich löschen?', team_min: 'Mindestens zwei Teams müssen bleiben.',
     // Einstellungen
     einstellungen: 'Einstellungen', e_kamera: 'Kamera', k_auto: 'Automatisch', k_broadcast: 'Broadcast', k_schuetze: 'Schütze', k_torwart: 'Torhüter',
-    e_zielhilfe: 'Zielhilfe einblenden', e_wiederholung: 'Wiederholung nach Toren und Paraden', e_schrift: 'Schriftgröße', e_farbenblind: 'Farbenblind-freundliche Farben',
+    e_zielhilfe: 'Zielhilfe einblenden', e_touch: 'Handy-Steuerung', ts_pad: 'Gamepad (Stick + Knöpfe)', ts_gesten: 'Gesten (Wischen/Tippen)', e_wiederholung: 'Wiederholung nach Toren und Paraden', e_schrift: 'Schriftgröße', e_farbenblind: 'Farbenblind-freundliche Farben',
     e_ton: 'Lautstärke', e_qualitaet: 'Grafikqualität', e_boden: 'Hallenboden', q_niedrig: 'Niedrig', q_mittel: 'Mittel', q_hoch: 'Hoch', q_parkett: 'Parkett', q_kunststoff: 'Kunststoff (blau)',
     e_tasten: 'Tastenbelegung', e_taste_druecken: 'Taste drücken …', e_tutorial: 'Tutorial erneut zeigen', e_speicher_aus: 'Hinweis: Speicher nicht verfügbar – Einstellungen gelten nur für diese Sitzung.',
     a_hoch: 'Vor / Ziel hoch', a_runter: 'Zurück / Ziel tief', a_links: 'Links', a_rechts: 'Rechts', a_aktion: 'Schuss (halten) / Parade', a_finte: 'Finte / Parade',
@@ -563,7 +576,7 @@ function presetAnwenden(p) {
 
 /* Spieler-Einstellungen (nicht im Tuning) */
 const TASTEN_STANDARD = { hoch: 'KeyW', runter: 'KeyS', links: 'KeyA', rechts: 'KeyD', aktion: 'KeyJ', finte: 'Space', lupfer: 'ShiftLeft', zieher: 'KeyQ', drehung: 'KeyE', zorro: 'KeyR', raus: 'KeyF', wechsel: 'KeyX', kamera: 'KeyC', pause: 'Escape', tuning: 'KeyT' };
-const Einst = mischeTief({ drittelMin: 2, schwierigkeit: 'amateur', kamera: 'auto', zielhilfe: true, wiederholung: true, schrift: 1, farbenblind: false, ton: 0.8, tutorial: false,
+const Einst = mischeTief({ drittelMin: 2, schwierigkeit: 'amateur', kamera: 'auto', zielhilfe: true, wiederholung: true, schrift: 1, farbenblind: false, ton: 0.8, tutorial: false, touchSteuerung: 'pad',
   letztesTeam: null, turnierArt: 'penalty', tasten: tief(TASTEN_STANDARD) }, Speicher.lesen('fps_einst_v1', {}));
 for (const k in TASTEN_STANDARD) if (!Einst.tasten[k]) Einst.tasten[k] = TASTEN_STANDARD[k];
 function einstSpeichern() { Speicher.schreiben('fps_einst_v1', Einst); }
@@ -690,6 +703,7 @@ class EingabeSystem {
     this.letzterTipp = 0; this.wischGemeldet = false;
     this.pad = { lx: 0, ly: 0, rx: 0, ry: 0, a: false, b: false, x: false, y: false, lb: false, rb: false, lt: false, start: false };
     this.joy = null; this.joyZone = false;
+    this.vpad = { a: false, b: false, x: false, lb: false, rb: false, lt: false, rx: 0, ry: 0 }; this.padModus = false; this.joyFest = null;   // Handy-Gamepad (Bildschirmknöpfe)
     this.padVorher = {}; this.belegungWartet = null; this.hover = null;
     this.radius = 90; this.geraet = istTouch ? 'touch' : 'maus';
   }
@@ -709,9 +723,10 @@ class EingabeSystem {
     Ton.init(); this.geraet = e.pointerType === 'mouse' ? 'maus' : 'touch';
     this.radius = Math.max(60, Math.min(130, Math.min(innerWidth, innerHeight) * 0.16));
     // Touch: linke Bildschirmhälfte = Joystick (Laufen), rechte = Zielen und Schießen
-    if (e.pointerType !== 'mouse' && this.joyZone && !this.joy && e.clientX < innerWidth * 0.4) {
+    if (e.pointerType !== 'mouse' && this.joyZone && !this.joy && e.clientX < innerWidth * (this.padModus ? 0.45 : 0.4)) {
       e.preventDefault(); try { this.flaeche.setPointerCapture(e.pointerId); } catch (x) { /* egal */ }
-      this.joy = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY }; return;
+      const F = this.padModus && this.joyFest;   // Gamepad-Modus: fester Stick, Mitte bleibt an ihrem Platz
+      this.joy = { id: e.pointerId, sx: F ? F.x : e.clientX, sy: F ? F.y : e.clientY, x: e.clientX, y: e.clientY }; return;
     }
     if (this.zeiger) return; e.preventDefault();
     try { this.flaeche.setPointerCapture(e.pointerId); } catch (x) { /* egal */ }
@@ -778,11 +793,14 @@ class EingabeSystem {
     let gp = null;
     try { const l = navigator.getGamepads ? navigator.getGamepads() : []; for (const g of l) if (g && g.connected) { gp = g; break; } } catch (e) { gp = null; }
     const p = this.pad, v = this.padVorher;
-    if (!gp) { p.lx = p.ly = p.rx = p.ry = 0; p.a = p.b = p.x = p.y = p.lb = p.rb = p.lt = p.start = false; return; }
-    const dz = (x) => Math.abs(x) < 0.18 ? 0 : (x - Math.sign(x) * 0.18) / 0.82;
-    p.lx = dz(gp.axes[0] || 0); p.ly = -dz(gp.axes[1] || 0); p.rx = dz(gp.axes[2] || 0); p.ry = -dz(gp.axes[3] || 0);
-    const k = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
-    p.a = k(0); p.b = k(1); p.x = k(2); p.y = k(3); p.lb = k(4); p.rb = k(5); p.lt = k(6) || k(7); p.start = k(9);
+    if (!gp) {   // ohne echtes Gamepad: Bildschirmknöpfe (Handy) speisen dieselbe Logik
+      const V = this.vpad; p.lx = p.ly = 0; p.rx = V.rx; p.ry = V.ry; p.a = V.a; p.b = V.b; p.x = V.x; p.y = false; p.lb = V.lb; p.rb = V.rb; p.lt = V.lt; p.start = false;
+    } else {
+      const dz = (x) => Math.abs(x) < 0.18 ? 0 : (x - Math.sign(x) * 0.18) / 0.82;
+      p.lx = dz(gp.axes[0] || 0); p.ly = -dz(gp.axes[1] || 0); p.rx = dz(gp.axes[2] || 0); p.ry = -dz(gp.axes[3] || 0);
+      const k = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+      p.a = k(0); p.b = k(1); p.x = k(2); p.y = k(3); p.lb = k(4); p.rb = k(5); p.lt = k(6) || k(7); p.start = k(9);
+    }
     if (p.a && !v.a) { this.ereignisse.push({ typ: 'aktionDruck' }); Ton.init(); }
     if (!p.a && v.a) this.ereignisse.push({ typ: 'aktionLos' });
     if (p.b && !v.b) this.ereignisse.push({ typ: 'finte' });
@@ -791,7 +809,7 @@ class EingabeSystem {
     if (p.lt && !v.lt) { this.ereignisse.push({ typ: 'trick', name: 'zorro' }); this.ereignisse.push({ typ: 'trick', name: 'raus' }); }
     if (p.y && !v.y) this.ereignisse.push({ typ: 'kamera' });
     if (p.start && !v.start) this.ereignisse.push({ typ: 'pause' });
-    this.geraet = (p.a || p.b || Math.abs(p.lx) + Math.abs(p.ly) > 0.2) ? 'pad' : this.geraet;
+    if (gp) this.geraet = (p.a || p.b || Math.abs(p.lx) + Math.abs(p.ly) > 0.2) ? 'pad' : this.geraet;
     Object.assign(v, p);
   }
   /** Lenkvektor -1..1 (x = rechts, y = oben/vor) aus Zeiger, Tasten oder Gamepad. */
@@ -3206,19 +3224,46 @@ class RealFigur {
     // Rumpf: Vorlage und Seitneigung der bisherigen Figur übernehmen (Becken→Hals), auf drei Wirbel verteilt
     const pr = _rv[0].subVectors(J.hals.getWorldPosition(_rv[0]), J.becken.getWorldPosition(_rv[1]));
     const mr = _rv[2].subVectors(B.Neck.getWorldPosition(_rv[2]), B.LowerBack.getWorldPosition(_rv[3]));
-    _rq[0].setFromUnitVectors(mr.normalize(), pr.normalize()); _rq[2].identity().slerp(_rq[0], (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - we) * (1 - 0.5 * wd) / 3);   // im Schuss Rumpfhaltung aus der Aufnahme
-    for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
+    _rq[0].setFromUnitVectors(mr.normalize(), pr.normalize()); const wR = (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - we) * (1 - 0.5 * wd);   // im Schuss Rumpfhaltung aus der Aufnahme
+    // Gerader Rücken: die Drehung wirkt kumulativ (jeder Wirbel dreht alle darüber mit) → fast alles im unteren Rücken, oben nur ein Rest
+    const RV = Config.animation.realRueckenVerteilung || [0.8, 0.2, 0];
+    ['LowerBack', 'Spine', 'Spine1'].forEach((n, i) => { if (!RV[i]) return; _rq[2].identity().slerp(_rq[0], wR * RV[i]); B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); });
     // Mit Schläger zusätzlich vorgebeugt (tiefer Schwerpunkt, Hände am Schläger), im Sprint etwas mehr
     if (fig.schlaeger) {
       const vq = fig.wurzel.getWorldQuaternion(_rq[0]), achse = _rv[0].set(1, 0, 0).applyQuaternion(vq);
-      _rq[2].setFromAxisAngle(achse, (0.2 + 0.035 * v + (Config.animation.realVorlage ?? 0.55) * wStand + 0.3 * this.antritt - 0.22 * this.brems) / 3 * (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - we) * (1 - 0.6 * wd));
-      for (const n of ['LowerBack', 'Spine', 'Spine1']) { B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
+      const wV = (0.2 + 0.035 * v + (Config.animation.realVorlage ?? 0.55) * wStand + 0.3 * this.antritt - 0.22 * this.brems) * (1 - 0.85 * ws) * (1 - 0.5 * wa) * (1 - wj) * (1 - we) * (1 - 0.6 * wd);
+      const RV = Config.animation.realRueckenVerteilung || [0.8, 0.2, 0];
+      ['LowerBack', 'Spine', 'Spine1'].forEach((n, i) => { if (!RV[i]) return; _rq[2].setFromAxisAngle(achse, wV * RV[i]); B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); });
+      // Brustwirbelsäule aufrichten (kein Rundrücken, Brust raus): Floorball-Grundhaltung mit geradem Rücken, Vorlage kommt aus der Hüfte
+      const wSt = (Config.animation.realStreckung ?? 0.4) * (1 - ws) * (1 - wa) * (1 - wj) * (1 - we);   // in der Annahme rund über dem Ball (Putt-Haltung)
+      if (wSt > 0.001) for (const [n, k] of [['Spine', 0.35], ['Spine1', 0.65]]) { _rq[2].setFromAxisAngle(achse, -wSt * k); B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); }
+      // Atmung: Brustkorb hebt sich, nach Sprints schneller und tiefer (Puste baut sich langsam auf und klingt langsam ab)
+      if (Config.animation.realAtmung !== false) {
+        const zielP = klemme((this.v - 2) / 4, 0, 1); this.puste = daempf(this.puste || 0, zielP, zielP > (this.puste || 0) ? 0.35 : 0.12, dt);
+        this.atemPh = ((this.atemPh || 0) + dt * Math.PI * 2 * (0.28 + 0.5 * this.puste)) % (Math.PI * 2);
+        const atem = Math.sin(this.atemPh) * (0.018 + 0.03 * this.puste) * (1 - ws) * (1 - wj);
+        _rq[2].setFromAxisAngle(achse, -atem); B.Spine1.getWorldQuaternion(_rq[1]); setzeWeltQuat(B.Spine1, _rq[1].premultiply(_rq[2]));
+      }
     }
     // Kopf: Blick wie die bisherige Figur (zum Ball)
     _rq[0].copy(J.kopf.getWorldQuaternion(_rq[0])).multiply(this.kopfRuhe); B.Head.getWorldQuaternion(_rq[1]); setzeWeltQuat(B.Head, _rq[1].slerp(_rq[0], 0.85 * (1 - wj) * (1 - we)));
+    // Schulterblick: ohne Ball und ohne Aktion schaut der Spieler alle paar Sekunden kurz zur Seite (Spielübersicht), eigener Zufall (Spielablauf bleibt gleich)
+    if (Config.animation.realUmschauen !== false && fig.schlaeger) {
+      const zz = () => (this.zz = ((this.zz || (1 + (this.obj.id * 7919) % 2147483646)) * 16807) % 2147483647) / 2147483647;
+      this.blickT = (this.blickT ?? 1 + 3 * zz()) - dt;
+      if (this.blickT <= 0) { if (this.blickZ) { this.blickZ = 0; this.blickT = 2.2 + 3 * zz(); } else { this.blickZ = (zz() < 0.5 ? -1 : 1) * (0.4 + 0.35 * zz()); this.blickT = 0.45 + 0.4 * zz(); } }
+      const frei = (fig.ent && fig.ent.kontrolle ? 0.35 : 1) * (1 - ws) * (1 - wa) * (1 - wj) * (1 - we) * (1 - glatt((this.v - 4) / 1.5));
+      this.blickW = daempf(this.blickW || 0, (this.blickZ || 0) * frei, 9, dt);
+      if (Math.abs(this.blickW) > 0.002) { _rq[0].setFromAxisAngle(ACHSE_Y, this.blickW); for (const [n, k] of [['Neck', 0.4], ['Head', 0.6]]) { _rq[2].identity().slerp(_rq[0], k); B[n].getWorldQuaternion(_rq[1]); setzeWeltQuat(B[n], _rq[1].premultiply(_rq[2])); } }
+    }
     if (fig.schlaeger) {
       const obenH = fig.s < 0 ? 'L' : 'R', untenH = obenH === 'L' ? 'R' : 'L';
       const ferse = fig.ferse, top = fig.schaftTop, alt = _rv[6].subVectors(top, ferse), Ls = alt.length();
+      // Sprint ohne Ball: der Schläger liegt in der oberen Hand, der freie Arm schwingt wie in der Laufaufnahme (Fotos aus dem Spielbetrieb)
+      const eE = fig.ent, lUf = (fig.s < 0 ? 'R' : 'L') === 'L' ? 'Left' : 'Right';
+      const wEin = (Config.animation.realEinhand ?? 1) * glatt((this.v - 3.9) / 1.3) * (eE && !eE.kontrolle ? 1 : 0) * (1 - ws) * (1 - wa) * (1 - wj) * (1 - we);
+      this.wEin = daempf(this.wEin || 0, wEin, 5, dt);
+      const freiAuf = this.wEin > 0.01 ? ['Arm', 'ForeArm', 'Hand'].map(k => [B[lUf + k], B[lUf + k].quaternion.clone()]) : null;
       const wArm = Math.max(wj, we), armAuf = wArm > 0.001 ? ['Left', 'Right'].flatMap(l => ['Arm', 'ForeArm', 'Hand'].map(k => [B[l + k], B[l + k].quaternion.clone()])) : null;   // Jubel: Arme der Aufnahme
       // obere Hand an ihre Griffstelle, der Schaft zeigt danach von der Kelle zur tatsächlichen oberen Hand
       // Griffstellen relativ zur Schulter übertragen: die bisherige Figur steht geduckter, ihre Schultern liegen tiefer und weiter vorn
@@ -3276,6 +3321,7 @@ class RealFigur {
         this.losgelassen = this.faustAbstand(untenH, ferse, dir) > 0.05;
         if (this.losgelassen) this.faust(untenH, 0.35);
       }
+      if (freiAuf) { for (const [k, q] of freiAuf) k.quaternion.slerp(q, this.wEin); this.obj.updateMatrixWorld(true); if (this.wEin > 0.5) { this.losgelassen = true; this.faust(untenH, 0.3); } }
       if (armAuf) this.jubelSchlaeger(armAuf, we > wj ? 'L' : obenH, wArm, Ls);   // Enttäuschung: Schläger hängt in der linken Hand
     }
     this.polQ = null;
@@ -6714,6 +6760,10 @@ const HUD = {
     else if (S.menschHaelt) z = touch ? [[t('g_links'), t('h_torraum')], [t('g_tipp_tor'), t('h_parade')], [t('g_tipp_ball'), t('trick_raus')]]
       : [[lauf, t('h_torraum')], [t('g_klick_tor'), t('h_parade')], [`${N('raus')} / ${t('g_klick_ball')}`, t('trick_raus')]];
     else z = [[N('kamera'), t('a_kamera')], [N('pause'), t('pause')], ['', t('h_zuschauen')]];
+    if (Eingabe.padModus && ((S.zustand === 'match' || S.modus === 'spiel5') ? !!Match.mensch : S.menschSchiesst)) {   // Handy-Gamepad: Knöpfe statt Gesten
+      const m = S.zustand === 'match' || S.modus === 'spiel5';
+      z = [['Stick', t('h_laufen')], ['A', t('h_pad_schuss')], ['B', m ? t('s5_pass') : t('trick_finte')], ['X', t('h_lupfer')], ['Y', m ? t('s5_wechsel') : t('a_kamera')], ['LB RB LT', t('h_tricks')]];
+    }
     const el = this.el.hinweis; el.innerHTML = z.map(([k, txt]) => `<span>${k ? `<kbd>${esc(k)}</kbd>` : ''}${esc(txt)}</span>`).join('');
     // Auf Touch-Geräten nach einigen Sekunden ausblenden (das Spielfeld bleibt frei), beim nächsten Versuch wieder zeigen
     el.classList.remove('aus'); clearTimeout(this._hinweisT); if (touch) this._hinweisT = setTimeout(() => el.classList.add('aus'), 7000);
@@ -6733,6 +6783,7 @@ const HUD = {
   trickLeiste(rolle) {
     const el = this.el.tricks; el.innerHTML = '';
     const touch = istTouch || Eingabe.geraet === 'touch';
+    if (this.padSteuerung(touch && Einst.touchSteuerung !== 'gesten' && (rolle === 'match' || rolle === 'schuetze') ? rolle : null)) { el.classList.add('versteckt'); return; }
     const liste = !touch ? [] : rolle === 'match' ? [['pass', 's5_pass'], ['wechsel', 's5_wechsel'], ['zieher', 'trick_zieher'], ['drehung', 'trick_drehung']] : rolle === 'schuetze' ? [['finte', 'trick_finte'], ['zieher', 'trick_zieher'], ['drehung', 'trick_drehung'], ['zorro', 'trick_zorro']] : rolle === 'torwart' ? [['raus', 'trick_raus']] : [];
     el.classList.toggle('versteckt', !liste.length);
     for (const [name, key] of liste) {
@@ -6741,10 +6792,38 @@ const HUD = {
       b.addEventListener('pointerdown', ausloesen); el.appendChild(b);
     }
   },
+  /** Handy-Steuerung im Gamepad-Stil (Vorbild: Konsolen-Sportspiele auf dem Handy). A halten = Schuss laden, dabei ziehen = zielen, loslassen = Schuss;
+   *  B = Pass (5 gegen 5) bzw. Täuschung; X halten = Lupfer; Y = Spieler wechseln bzw. Kamera; LB = Zieher, RB = Drehung, LT = Zorro, RT = Kamera. */
+  padSteuerung(rolle) {
+    let P = document.getElementById('padSteuer');
+    const V = Eingabe.vpad; for (const k of ['a', 'b', 'x', 'lb', 'rb', 'lt']) V[k] = false; V.rx = V.ry = 0;
+    if (!rolle) { if (P) P.remove(); Eingabe.padModus = false; this.el.joy.classList.remove('fest'); return false; }
+    if (!P) { P = document.createElement('div'); P.id = 'padSteuer'; this.el.tricks.parentNode.appendChild(P); }
+    const m = rolle === 'match';
+    // [Taste, Beschriftung, Größe, rechts/unten-Lage in rem relativ zur Ecke, Art: 'halten' (vpad-Feld) oder Ereignis]
+    const K = [['A', 'Schuss', 'gross', 'r', 6.2, 3.4, 'a'], ['B', m ? 'Pass' : 'Täuschung', '', 'r', 1.9, 6.2, 'b'], ['X', 'Lupfer', '', 'r', 10.5, 6.2, 'x'],
+      ['Y', m ? 'Wechsel' : 'Kamera', '', 'r', 6.2, 9.4, m ? { typ: 'trick', name: 'wechsel' } : { typ: 'kamera' }],
+      ['RB', 'Drehung', 'schulter', 'r', 3.0, 13.2, 'rb'], ['RT', 'Kamera', 'schulter', 'r', 6.6, 13.2, { typ: 'kamera' }],
+      ['LB', 'Zieher', 'schulter', 'l', 3.0, 13.2, 'lb'], ['LT', 'Zorro', 'schulter', 'l', 6.6, 13.2, 'lt']];
+    P.innerHTML = K.map(([k, lab, g, s, x, y]) => `<button class="pk ${g}" data-k="${k}" style="${s === 'r' ? 'right' : 'left'}:calc(max(.6rem,env(safe-area-inset-${s === 'r' ? 'right' : 'left'})) + ${x}rem);bottom:calc(max(.4rem,env(safe-area-inset-bottom)) + ${y}rem);transform:translate(${s === 'r' ? 50 : -50}%,50%)">${k}<small>${esc(lab)}</small></button>`).join('');
+    P.querySelectorAll('.pk').forEach((b, i) => {
+      const art = K[i][6]; let ziehen = null;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); Ton.init(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* egal */ }
+        b.classList.add('an'); if (typeof art === 'string') { V[art] = true; if (art === 'a') ziehen = { id: e.pointerId, x: e.clientX, y: e.clientY }; } else Eingabe.ereignisse.push({ ...art }); });
+      b.addEventListener('pointermove', (e) => { if (!ziehen || e.pointerId !== ziehen.id) return; e.preventDefault();   // A gehalten und gezogen = zielen (wie rechter Stick)
+        V.rx = klemme((e.clientX - ziehen.x) / 70, -1, 1); V.ry = klemme(-(e.clientY - ziehen.y) / 70, -1, 1); });
+      const los = (e) => { b.classList.remove('an'); if (typeof art === 'string') V[art] = false; if (art === 'a') { ziehen = null; V.rx = V.ry = 0; } };
+      b.addEventListener('pointerup', los); b.addEventListener('pointercancel', los); b.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
+    Eingabe.padModus = true; this.el.joy.classList.add('fest');
+    return true;
+  },
   joystick() {
     const z = Eingabe.joy, j = this.el.joy;
-    const an = !!z;
+    if (Eingabe.padModus) Eingabe.joyFest = { x: Math.max(105, innerWidth * 0.13), y: innerHeight - Math.max(105, innerHeight * 0.27) };
+    const fest = Eingabe.padModus && Eingabe.joyZone, an = !!z || fest;
     j.classList.toggle('versteckt', !an); if (!an) return;
+    if (!z) { j.style.left = Eingabe.joyFest.x + 'px'; j.style.top = Eingabe.joyFest.y + 'px'; j.firstElementChild.style.transform = ''; return; }
     j.style.left = z.sx + 'px'; j.style.top = z.sy + 'px';
     const r = Eingabe.radius, dx = klemme(z.x - z.sx, -r, r), dy = klemme(z.y - z.sy, -r, r);
     j.firstElementChild.style.transform = `translate(${dx * 0.55}px,${dy * 0.55}px)`;
@@ -7312,6 +7391,7 @@ const UI = {
         ${zeile(t('e_kamera'), chips('kam', ['auto', 'broadcast', 'schuetze', 'torwart'], Einst.kamera, w => t('k_' + w)))}
         ${zeile(t('e_qualitaet'), chips('q', ['niedrig', 'mittel', 'hoch'], Config.grafik.qualitaet, w => t('q_' + w)))}
         ${zeile(t('e_boden'), chips('bd', ['parkett', 'kunststoff'], Config.grafik.boden, w => t('q_' + w)))}
+        ${zeile(t('e_touch'), chips('ts', ['pad', 'gesten'], Einst.touchSteuerung, w => t('ts_' + w)))}
         ${zeile(t('e_zielhilfe'), `<input type="checkbox" data-b="zielhilfe" ${Einst.zielhilfe ? 'checked' : ''}>`)}
         ${zeile(t('e_wiederholung'), `<input type="checkbox" data-b="wiederholung" ${Einst.wiederholung ? 'checked' : ''}>`)}
         ${zeile(t('e_farbenblind'), `<input type="checkbox" data-b="farbenblind" ${Einst.farbenblind ? 'checked' : ''}>`)}
@@ -7326,6 +7406,7 @@ const UI = {
     this.chipsBinden(d);
     this.klick(d, '[data-zurueck]', () => ausPause ? (this.schliesseAlles(true), this.pauseZu()) : this.hauptmenue());
     this.klick(d, '[data-kam]', (el) => { Einst.kamera = el.dataset.kam; Kam.override = null; einstSpeichern(); d.querySelectorAll('[data-kam]').forEach(x => x.classList.toggle('an', x === el)); });
+    this.klick(d, '[data-ts]', (el) => { Einst.touchSteuerung = el.dataset.ts; einstSpeichern(); d.querySelectorAll('[data-ts]').forEach(x => x.classList.toggle('an', x === el)); });
     this.klick(d, '[data-q]', (el) => { cfgSet('grafik.qualitaet', el.dataset.q); d.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('an', x === el)); TuningPanel.werteAktualisieren(); });
     this.klick(d, '[data-bd]', (el) => { cfgSet('grafik.boden', el.dataset.bd); d.querySelectorAll('[data-bd]').forEach(x => x.classList.toggle('an', x === el)); TuningPanel.werteAktualisieren(); });
     d.querySelectorAll('[data-b]').forEach(el => el.addEventListener('change', () => { Einst[el.dataset.b] = el.checked; einstSpeichern(); einstAnwenden(); }));
