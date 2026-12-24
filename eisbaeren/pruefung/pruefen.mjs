@@ -1,5 +1,5 @@
-// Prüft die gebaute Seite im Browser. Aufruf: npm test (alles) oder node pruefung/pruefen.mjs sitzplan|seiten|kauf|mobil|platz|regeln
-import { createRequire } from 'node:module'; import assert from 'node:assert/strict'; import { BLOECKE, KAPAZITAET } from '../src/arena-plan.js';
+// Prüft die gebaute Seite im Browser. Aufruf: npm test (alles) oder node pruefung/pruefen.mjs sitzplan|seiten|kauf|mobil|platz|regeln|einbettung
+import { createRequire } from 'node:module'; import { readFileSync } from 'node:fs'; import assert from 'node:assert/strict'; import { BLOECKE, KAPAZITAET } from '../src/arena-plan.js';
 let pw; try { pw = await import('playwright'); } catch { pw = createRequire('/')('playwright'); } const { chromium } = pw;
 const URL0 = 'file://' + process.cwd() + '/dist/index.html', nur = process.argv[2]; const fehler = [];
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -40,6 +40,12 @@ const T = {
     await p.focus('.plan [data-block="207"]'); await p.keyboard.press('Enter'); await p.click('[data-sitz]'); assert.match(await p.textContent('.meldung'), /Mehr als 8/);
     await p.clock.runFor(9 * 60e3); await p.click('.blattfuss [data-tu=kasse]'); assert.ok(await p.isVisible('.laenger')); await p.clock.runFor(70e3); assert.match(await p.textContent('.meldung'), /abgelaufen/); assert.ok(await p.isHidden('.korbknopf'));
     await p.click('.bu-oben [data-tu=beste]'); await p.selectOption('[name=n]', '4'); await p.click('#besteblatt form button'); assert.equal(await p.locator('[data-sitz][aria-pressed=true]').count(), 4);
+  },
+  async einbettung() { // Vorschau in einer App: iframe mit srcdoc, Formulare und Speicher gesperrt. Klickweg bis zum Ticket
+    const p = await seite(); await p.setContent('<body style="margin:0"><iframe sandbox="allow-scripts" style="border:0;width:1100px;height:700px"></iframe>'); await p.evaluate((h) => { document.querySelector('iframe').srcdoc = h; }, readFileSync('dist/index.html', 'utf8'));
+    const f = await (await p.$('iframe')).contentFrame(); await f.click('#nav a[href="#/spiele"]'); assert.equal(await f.textContent('h1'), 'Spiele'); assert.equal(await f.getAttribute('#nav a[href="#/spiele"]', 'aria-current'), 'page');
+    await f.click('#nav a[href="#/arena"]'); assert.equal(await f.locator('.schnitt image').count(), 1); await f.click('#nav a[href="#/tickets"]'); await f.waitForFunction(() => window.EBB?.arena); await f.waitForTimeout(500);
+    await f.click('.bu-oben [data-tu=beste]'); await f.selectOption('[name=n]', '2'); await f.click('#besteblatt form button'); await bezahlen(f); assert.equal(await f.locator('.ticket').count(), 2);
   },
 };
 for (const [n, f] of Object.entries(T)) if (!nur || nur === n) { try { await f(); console.log('ok   ', n); } catch (e) { process.exitCode = 1; console.log('FEHLER', n, e.message.split('\n').slice(0, 4).join(' ')); } }

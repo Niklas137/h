@@ -56,7 +56,7 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
   const klick = trib.klick;
 
   /* ---------- Kamera ---------- */
-  const zustand = { pos: V(0, 0, 0), ziel: V(0, 0, 0), fov: 42 }; let flug = null;
+  const zustand = { pos: V(0, 0, 0), ziel: V(0, 0, 0), fov: 42 }, vU = V(0, 0, 0); let flug = null;
   const orbit = { a: 2.25, h: .82, d: 1.14, az: 2.25, hz: .82, dz: 1.14 }, blick = { yaw: 0, pitch: 0, yz: 0, pz: 0 }, schwenk = { x: 0, y: 0, z: 1, xz: 0, yz: 0, zz: 1 };
   const hochkant = () => cam.aspect < 1;
   const mitteB = (b) => V((b.mi[0] + b.ma[0]) / 2, (b.h0 + b.h1) / 2 + .6, (b.mi[1] + b.ma[1]) / 2);
@@ -78,17 +78,25 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
     if (modus === 'sitz') { const b = BLOECKE[aktiv], p = b.plaetze[sitzIdx], y = p.y + (b.steh ? 1.72 : 1.24) + (hochkant() ? .16 : .05), pos = V(p.x - p.dx * .05, y, p.z - p.dz * .05); return blickPose(pos, V(p.x * .12, y > 14 ? 1.5 : 1, p.z * .12).sub(pos).normalize(), hochkant() ? 74 : 60); }
     const [a, z] = SP[suitePos], pos = a.clone().add(suite.position); return blickPose(pos, z.clone().add(suite.position).sub(pos).normalize(), hochkant() ? 80 : 62);
   }
-  function starteFlug(dauer = 1.7, hub) {
+  function starteFlug(dauer = 1.7, hub, ueber) { // ueber: Punkt, an dem die Bahn vorbeizieht
     blick.yaw = blick.pitch = blick.yz = blick.pz = 0; Object.assign(schwenk, { x: 0, y: 0, z: 1, xz: 0, yz: 0, zz: 1 }); const z = pose(); if (ruhig) { flug = null; return; }
-    const w = zustand.pos.distanceTo(z.pos); flug = { von: { pos: zustand.pos.clone(), ziel: zustand.ziel.clone(), fov: zustand.fov }, t: 0, dauer: w < 4 ? .7 : dauer, hub: hub ?? Math.min(6, w * .07) };
+    const w = zustand.pos.distanceTo(z.pos); flug = { von: { pos: zustand.pos.clone(), ziel: zustand.ziel.clone(), fov: zustand.fov }, t: 0, dauer: w < 4 ? .7 : dauer, hub: hub ?? Math.min(6, w * .07), ueber };
   }
   let dachZiel = 0, dachO = 0; const innen = ([x, y, z]) => y < 27 && Math.abs(x) < 70 && Math.abs(z) < 52; // Dach: 0 geschlossen, 1 offen
-  function sichtbar() { const y = cam.position.y, drin = modus === 'sitz' || modus === 'suite' || (modus === 'foto' && innen(foto.pos)), draussen = modus === 'platz' || (modus === 'foto' && !drin) || modus === 'uebersicht' || (!!flug && y > 25); aussen.gruppe.visible = draussen; halle.visible = drin || dachO > .01 || (!draussen); dach.gruppe.visible = ring.oben.visible = drin && (!flug || y < 23); u.uUeber.value = dach.gruppe.visible ? 0 : 1; wuerfel.gruppe.visible = modus !== 'block'; eis.netz.visible = dach.gruppe.visible; suite.visible = modus === 'suite'; ring.rueckwand.visible = !suite.visible; u.uDunst.value = drin ? .0021 : 0; }
+  // Vor dem Block sind Dach und Würfel ausgeblendet. Umgeschaltet wird während der Fahrt außerhalb des Bildes, sonst löst sich der Würfel weich auf
+  const kugel = new THREE.Sphere(V(0, 13.2, 0), 8.6), kegel = new THREE.Frustum(), mPV = new THREE.Matrix4(); let vorher = modus, da = 1;
+  function sichtbar(dt) {
+    const y = cam.position.y, drin = modus === 'sitz' || modus === 'suite' || (modus === 'foto' && innen(foto.pos)), draussen = modus === 'platz' || (modus === 'foto' && !drin) || modus === 'uebersicht' || (!!flug && y > 25), frueh = !!flug && flug.t < .45;
+    aussen.gruppe.visible = draussen; halle.visible = drin || dachO > .01 || !draussen; dach.gruppe.visible = ring.oben.visible = (drin ? !frueh || vorher !== 'block' : frueh && (vorher === 'sitz' || vorher === 'suite')) && (!flug || y < 23); eis.netz.visible = dach.gruppe.visible;
+    const soll = modus === 'block' ? 0 : 1, imBild = !!flug && kegel.setFromProjectionMatrix(mPV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)).intersectsSphere(kugel);
+    if (!imBild) da = soll; else if (soll ? cam.position.distanceTo(kugel.center) > 26 : flug.t > .3) da = klemm(da + (soll ? dt : -dt) / .3, 0, 1); wuerfel.gruppe.visible = da > 0; wuerfel.weg.value = 1 - da;
+    const offen = dach.gruppe.visible ? 0 : 1; u.uUeber.value = flug ? u.uUeber.value + (offen - u.uUeber.value) * (1 - Math.exp(-dt * 7)) : offen; u.uDunst.value = .0021 * (1 - u.uUeber.value); suite.visible = modus === 'suite'; ring.rueckwand.visible = !suite.visible;
+  }
   const leer = (p) => p.f > 0; // freie Plätze: in Übersicht und Block leer, beim Blick vom Platz wie am Spieltag besetzt
   function zeige(neu) {
-    modus = neu; hoverS = -1; reihen.frei.value = modus === 'uebersicht' || modus === 'block' ? 1 : 0; canvas.style.cursor = 'grab'; dachZiel = modus === 'platz' ? 0 : modus === 'uebersicht' ? dachZiel : 1; licht();
+    vorher = modus; modus = neu; hoverS = -1; reihen.frei.value = modus === 'uebersicht' || modus === 'block' ? 1 : 0; canvas.style.cursor = 'grab'; dachZiel = modus === 'platz' ? 0 : modus === 'uebersicht' ? dachZiel : 1; licht();
     // nahe Sitze und Personen fein zeichnen
-    if (modus === 'sitz') { const z = pose().pos, eigen = BLOECKE[aktiv].plaetze[sitzIdx], t = sitze[ab[aktiv] + sitzIdx]; leute.naehe(z, hoch ? 12 : 8, (p) => p.f === 2 || (p.n === aktiv && (p.i === sitzIdx || auswahl.has(p.n + ':' + p.i) || Math.hypot(p.x - eigen.x, p.z - eigen.z) < (BLOECKE[aktiv].plaetze[p.i]?.r === eigen.r ? 1.15 : .34)))); reihen.verteile((s) => Math.hypot(s.x - z.x, s.z - z.z) < 13, (s) => s === t); }
+    if (modus === 'sitz') { const { pos: z, ziel } = pose(), vorn = ziel.clone().sub(z).normalize(), eigen = BLOECKE[aktiv].plaetze[sitzIdx], t = sitze[ab[aktiv] + sitzIdx]; leute.naehe(z, hoch ? 12 : 8, (p) => p.f === 2 || (p.n === aktiv && (p.i === sitzIdx || auswahl.has(p.n + ':' + p.i) || Math.hypot(p.x - eigen.x, p.z - eigen.z) < (BLOECKE[aktiv].plaetze[p.i]?.r === eigen.r ? 1.15 : .34))), (p) => { const x = p.x - z.x, t = p.z - z.z, d = Math.hypot(x, t); return d < 3.8 && x * vorn.x + t * vorn.z > d * .3; }); reihen.verteile((s) => Math.hypot(s.x - z.x, s.z - z.z) < 13, (s) => s === t); }
     else if (modus === 'block') { const n = blockNr[aktiv]; leute.naehe(null, 0, leer); reihen.verteile((s) => s.b === n && s.st > 0); }
     else if (modus === 'suite') { leute.naehe(suite.position, 9, (p) => p.f === 2 || (p.n === null && Math.abs(p.x - SUITE.x) < SUITE.halb + .1 && p.z > 35.7)); reihen.verteile((s) => Math.hypot(s.x - SUITE.x, s.z - SUITE.z) < 12, (s) => s.extra && Math.abs(s.x - SUITE.x) < SUITE.halb + .1 && s.z > 35.7); }
     else if (modus === 'foto') { const z = pose().pos; leute.naehe(z, 12, (p) => p.f === 2 || p.y > 8.1 && p.n === null && Math.hypot(p.x - z.x, p.z - z.z) < 2.5); reihen.verteile((s) => Math.hypot(s.x - z.x, s.z - z.z) < 13); }
@@ -131,9 +139,9 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
     if (autoDreh && modus === 'uebersicht' && !hoverB) orbit.az += dt * .045;
     zu(orbit, 'a', 'az'); zu(orbit, 'h', 'hz'); zu(orbit, 'd', 'dz'); zu(blick, 'yaw', 'yz'); zu(blick, 'pitch', 'pz'); zu(schwenk, 'x', 'xz'); zu(schwenk, 'y', 'yz'); zu(schwenk, 'z', 'zz');
     const z = pose();
-    if (flug) { flug.t += dt / flug.dauer; const e = ease(Math.min(1, flug.t)); zustand.pos.lerpVectors(flug.von.pos, z.pos, e); zustand.pos.y += Math.sin(e * Math.PI) * flug.hub; zustand.ziel.lerpVectors(flug.von.ziel, z.ziel, e); zustand.fov = flug.von.fov + (z.fov - flug.von.fov) * e; if (flug.t >= 1) flug = null; } else { zustand.pos.copy(z.pos); zustand.ziel.copy(z.ziel); zustand.fov = z.fov; }
+    if (flug) { flug.t += dt / flug.dauer; const e = ease(Math.min(1, flug.t)); zustand.pos.lerpVectors(flug.von.pos, z.pos, e); if (flug.ueber) zustand.pos.addScaledVector(vU.copy(flug.von.pos).add(z.pos).multiplyScalar(-.5).add(flug.ueber), 2 * e * (1 - e)); zustand.pos.y += Math.sin(e * Math.PI) * flug.hub; zustand.ziel.lerpVectors(flug.von.ziel, z.ziel, e); zustand.fov = flug.von.fov + (z.fov - flug.von.fov) * e; if (flug.t >= 1) flug = null; } else { zustand.pos.copy(z.pos); zustand.ziel.copy(z.ziel); zustand.fov = z.fov; }
     cam.position.copy(zustand.pos); cam.lookAt(zustand.ziel); cam.fov = zustand.fov; cam.near = klemm((zustand.pos.y - 34) * .5, modus === 'platz' && zustand.pos.y < 20 ? .3 : .08, modus === 'platz' ? 4 : 30); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); // weit weg: größere Nahgrenze, sonst flimmert das Eis
-    dachO += (dachZiel - dachO) * (ruhig ? 1 : 1 - Math.exp(-dt * 2.6)); if (Math.abs(dachO - dachZiel) < .002) dachO = dachZiel; aussen.auf(dachO, uhr); sichtbar();
+    dachO += (dachZiel - dachO) * (ruhig ? 1 : 1 - Math.exp(-dt * 2.6)); if (Math.abs(dachO - dachZiel) < .002) dachO = dachZiel; aussen.auf(dachO, uhr); sichtbar(dt);
     if (!ruhig) { eis.zeit.value = fahnen.zeit.value = aussen.zeit.value = uhr; ring.versatz.value.x = uhr * .006; wuerfel.vr.value.x = uhr * .02; }
     ring.versatz.value.y = wuerfel.vr.value.y = MOTIV(Math.floor(uhr / 11));
     renderer.info.reset(); const nass = eisSpiegel && aussen.gruppe.visible && dachO < .12 && cam.position.y < 70, spiegeln = eisSpiegel && !nass && cam.position.y < 40 && halle.visible; eis.eis.material.uniforms.uSpiegelK.value = spiegeln ? 1 : 0; aussen.brunnen.uSpK.value = nass ? 1 - dachO / .12 : 0; if (spiegeln) eisSpiegel.zeichne(scene, cam, 0); else if (nass) { const h = halle.visible; halle.visible = false; eisSpiegel.zeichne(scene, cam, BRUNNEN.y); halle.visible = h; }
@@ -155,7 +163,7 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
     dachAuf() { dachZiel = 1; },
     block(n) { const a = aktiv; hoverB = null; aktiv = n; zeige('block'); if (a) faerben(a); starteFlug(1.9); },
     sitz(n, i) { const a = aktiv; hoverB = null; aktiv = n; sitzIdx = i; zeige('sitz'); if (a) faerben(a); starteFlug(1.9); },
-    suite(p) { const a = aktiv; aktiv = null; suitePos = p; const war = modus; zeige('suite'); if (a) faerben(a); starteFlug(war === 'suite' ? 1.2 : 2.1); },
+    suite(p) { const a = aktiv; aktiv = null; suitePos = p; const war = modus; zeige('suite'); if (a) faerben(a); if (war === 'suite') starteFlug(1.2); else starteFlug(2.4, 0, V(SUITE.x, SUITE.y + 2, SUITE.z - 26)); }, // vom Eis her durch die Scheibe, nicht durch den Oberrang,
     setAuswahl(liste) { const alt = new Set([...auswahl].map((k) => k.split(':')[0])); auswahl.clear(); liste.forEach((k) => auswahl.add(k)); let neu = false; for (const n of new Set([...alt, ...liste.map((k) => k.split(':')[0])])) if (BLOECKE[n]) { if (BLOECKE[n].steh) neu = true; faerben(n); } if (neu) reihen.verteile(modus === 'block' ? (s) => s.b === blockNr[aktiv] && s.st > 0 : undefined); },
     setFilter(f) { filter = f; licht(); }, setHover(n) { hoverB = n; licht(); },
     blickrichtung() { const d = zustand.ziel.clone().sub(zustand.pos); return { x: zustand.pos.x, z: zustand.pos.z, w: Math.atan2(d.z, d.x) }; },

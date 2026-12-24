@@ -5,6 +5,7 @@ import { planSvg, planFrei, planX, planY, sitzbild } from './plan.js';
 import { PK, TARIFE, MAX_TICKETS, HALTEZEIT_MIN, SPIELE, team, datum, euro } from './daten.js';
 import { erstelleArena } from './arena3d.js';
 import { esc, heimspiele } from './seiten.js';
+import { gehe } from './adresse.js';
 
 const wurzel = document.getElementById('buchung');
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -30,7 +31,7 @@ const imKorb = (b, i) => korb.findIndex((t) => t.block === b && t.i === i);
 const platzText = (t) => {
   if (t.pk === 'suite') return ['Executive Suite 334', 'Ledersessel und Fanschal. Essen und Getränke zahlst du vor Ort.'];
   const b = BLOECKE[t.block]; if (t.i == null) return [`Block ${t.block}`, b.steh ? 'Stehplatz, freie Platzwahl' : 'Gästeblock, freie Platzwahl'];
-  const p = b.plaetze[t.i]; return [`Block ${t.block}, Reihe ${p.r}, Platz ${p.s}`, b.seite];
+  const p = b.plaetze[t.i]; return [`Block\u00a0${t.block}, Reihe\u00a0${p.r}, Platz\u00a0${p.s}`, b.seite];
 };
 const mengeFrei = (n) => Math.max(0, freiAnzahl(spiel.id, n) - korb.filter((t) => t.block === n).length);
 const bandeMeter = (p) => Math.max(1, Math.round(Math.hypot(Math.max(Math.abs(p.x) - 30, 0), Math.max(Math.abs(p.z) - 15, 0))));
@@ -58,7 +59,7 @@ function geruest() {
   <dialog class="blatt" id="kasse" aria-label="Kasse"></dialog>`;
   $('.spielwahl select').addEventListener('change', (e) => {
     if (korb.length && !confirm('Der Warenkorb gilt nur für ein Spiel. Beim Wechsel wird er geleert.')) { e.target.value = spiel.id; return; }
-    leeren(); location.hash = '#/tickets/' + e.target.value;
+    leeren(); gehe('#/tickets/' + e.target.value);
   });
   wurzel.addEventListener('close', () => { if (!wurzel.hidden && !$('dialog[open]')) arena?.start(); }, true);
   wurzel.addEventListener('click', klick);
@@ -74,7 +75,7 @@ function geruest() {
 /* ---------- Öffnen und Schließen ---------- */
 export function oeffne(id, ort) { // ort 'platz': gleich mit dem Uber Platz beginnen
   const heim = heimspiele(); const s = SPIELE.find((x) => x.id === id && x.heim);
-  if (!s) { location.replace('#/tickets/' + heim[0].id); return; }
+  if (!s) { gehe('#/tickets/' + heim[0].id, true); return; }
   if (!wurzel.firstChild) geruest();
   const neu = !spiel || spiel.id !== s.id; if (neu) { if (korb.length) leeren(); spiel = s; }
   wurzel.hidden = false; document.body.classList.add('bucht');

@@ -1,13 +1,14 @@
 import * as S from './seiten.js';
 import { BILDER } from './bilder.js';
 import { oeffne, schliesse } from './buchung.js';
+import { adresse } from './adresse.js';
 
 const inhalt = document.getElementById('inhalt'), menue = document.getElementById('menue'), kopf = document.getElementById('kopf');
 const SEITEN = { '': [S.start, 'Start'], spiele: [S.spiele, 'Spiele'], team: [S.teamSeite, 'Team'], arena: [S.arenaSeite, 'Uber Arena'], impressum: [S.impressum, 'Impressum'], datenschutz: [S.datenschutz, 'Datenschutz'], bildnachweis: [S.bildnachweis, 'Bildnachweis'] };
 let erste = true;
 function menueZu() { kopf.classList.remove('offen'); menue.setAttribute('aria-expanded', 'false'); }
 function route() {
-  const [, seite = '', id, ort] = location.hash.split('/'); menueZu();
+  const [, seite = '', id, ort] = adresse().split('/'); menueZu();
   if (seite === 'tickets') { if (!inhalt.firstChild) inhalt.innerHTML = S.start(); document.title = 'Tickets, Eisbären Berlin (Konzept)'; oeffne(id, ort); erste = false; return; }
   schliesse(); const [f, t] = SEITEN[seite] || SEITEN['']; inhalt.innerHTML = f(); document.title = `${t}, Eisbären Berlin (Konzept)`;
   document.querySelectorAll('#nav a').forEach((a) => (a.hash === '#/' + seite && seite ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));

@@ -6,7 +6,7 @@ Nicht offiziell, nicht vom Verein beauftragt, kein echter Ticketverkauf. `dist/i
 npm ci
 npm run build      # erzeugt dist/index.html
 node werkzeuge/massplan.mjs   # nach Änderungen am 3D-Modell: zeichnet massplan.pdf und bilder/schnitt.webp, danach noch einmal bauen
-npm test           # Klickwege in Chromium (Playwright nötig), einzeln: node pruefung/pruefen.mjs sitzplan|seiten|kauf|mobil|platz|regeln
+npm test           # Klickwege in Chromium (Playwright nötig), einzeln: node pruefung/pruefen.mjs sitzplan|seiten|kauf|mobil|platz|regeln|einbettung
 ```
 
 ## Aufbau
@@ -18,6 +18,7 @@ npm test           # Klickwege in Chromium (Playwright nötig), einzeln: node pr
 | `src/sitz-daten.js` | Reihen, Gänge und Platznummern, erzeugt von `werkzeuge/sitzplan.py` |
 | `src/plan.js` | Sitzplan von oben: Blockplan mit einem Punkt je Platz, Reihen eines Blocks |
 | `src/schnitt.js` | Schnitt durch die Halle mit Maßen, für die Arena-Seite und den Maßplan |
+| `src/adresse.js` | Adresse der Ansicht im Hash, Ersatz dafür in eingebetteten Vorschauen |
 | `src/arena3d.js` | Szene, Kamerafahrten, Auswahl (three.js) |
 | `src/3d/` | `tribuene` Ränge und Treppen, `innen` Umlauf, Suiten, Logen, LED-Band, Banner, `dach` Tragwerk und Decke, `wuerfel` Videowürfel, `eis` Eis, Bande, Tore, `publikum`, `suite`, `huelle` Gebäude, `aussen` Uber Platz, `nacht` Material für draußen, `bild` Nachbearbeitung, `grund` Hilfen |
 | `src/platz-daten.js`, `texturen/` | aus Geodaten erzeugt, nicht von Hand ändern |

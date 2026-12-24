@@ -87,7 +87,7 @@ export const PK = {
   2: { name: 'Gegengerade', farbe: '#b23a55', preis: [62, 57, 33] },
   3: { name: 'Seite', farbe: '#3f7fc4', preis: [49, 34, 23] },
   4: { name: 'Kurve unten', farbe: '#59b0d6', preis: [44, 30, 22] },
-  5: { name: 'Oberrang Seite', farbe: '#7a86c9', preis: [35, 29, 16] },
+  5: { name: 'Oberrang Seite und 211 bis 213', farbe: '#7a86c9', preis: [35, 29, 16] },
   6: { name: 'Oberrang Kurve', farbe: '#5d9a8d', preis: [27, 24, 13] },
   7: { name: 'Stehplatz Fankurve', farbe: '#e0483e', preis: [19, 16, 9] },
   suite: { name: 'Executive Suite', farbe: '#d9a441', preis: [169, null, null], belegt: true },

@@ -93,10 +93,10 @@ export function publikum(renderer, u, F, { gross }) {
     setze(liste) {
       alle = liste; if (fern) { gruppe.remove(fern); fern.geometry.dispose(); } const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quad); g.setIndex(ind); instanzen(g, FELDER, Math.max(1, liste.length)); fern = new THREE.Mesh(g, matFern); fern.frustumCulled = false; gruppe.add(fern); this.naehe(null);
     },
-    /** Alles im Umkreis r um den Punkt m als 3D-Körper zeigen, den Rest als Bildkarten. ohne: Funktion, die Personen ausblendet */
-    naehe(m, r = 11, ohne = () => false) {
+    /** Alles im Umkreis r um den Punkt m als 3D-Körper zeigen, den Rest als Bildkarten. ohne: blendet Personen aus, still: Arme unten statt Schal vor der Kamera */
+    naehe(m, r = 11, ohne = () => false, still = () => false) {
       const N = new Set(); if (m) { alle.map((p, i) => [Math.hypot(p.x - m.x, (p.y + .9 - m.y) * 1.2, p.z - m.z), i]).filter(([d, i]) => d < r && !ohne(alle[i])).sort((a, b) => a[0] - b[0]).slice(0, NAH).forEach(([, i]) => N.add(i)); }
-      const zahl = {}; let k = 0; alle.forEach((p, i) => { if (ohne(p)) return; if (!N.has(i)) { setze(fern.geometry, k++, p); return; } const [kb, kk] = ARTEN[p.p.art]; for (const [n, o] of [[kb, [0, 0, 0]], ['k_' + kk, F[kb].kopf]]) { zahl[n] = zahl[n] || 0; setze(nah[n].geometry, zahl[n]++, p, o); } });
+      const zahl = {}; let k = 0; alle.forEach((p, i) => { if (ohne(p)) return; if (!N.has(i)) { setze(fern.geometry, k++, p); return; } const [kb, kk] = ARTEN[p.p.art >= SITZEN && still(p) ? SITZEN + (p.p.art & 1) : p.p.art]; for (const [n, o] of [[kb, [0, 0, 0]], ['k_' + kk, F[kb].kopf]]) { zahl[n] = zahl[n] || 0; setze(nah[n].geometry, zahl[n]++, p, o); } });
       fertig(fern.geometry, k); for (const [n, me] of Object.entries(nah)) { fertig(me.geometry, zahl[n] || 0); me.visible = !!zahl[n]; }
     } };
 }

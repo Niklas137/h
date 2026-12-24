@@ -46,8 +46,10 @@ export function baueWuerfel(u) {
 
   /* ---------- Inhalte ---------- */
   const marke = (x, a, b, r, f, t) => { x.beginPath(); x.arc(a, b, r, 0, 7); x.fillStyle = f; x.fill(); x.lineWidth = r * .09; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#fff'; x.font = `800 ${r * .86}px ${SCHRIFT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, a, b + r * .06, r * 1.7); };
+  // Auflösen im feinen Punktraster (0 ganz da, 1 weg): So verschwindet der Würfel bei Kamerafahrten weich, wenn er vor dem Block hängt
+  const weg = { value: 0 }; g.traverse(({ material: m }) => { if (!m) return; m.uniforms.uWeg = weg; m.fragmentShader = `uniform float uWeg; ${m.fragmentShader.replace('void main(){', 'void main(){ if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<uWeg) discard;')}`; });
   let bildDa = false;
-  return { gruppe: g, ketten, vr,
+  return { gruppe: g, ketten, vr, weg,
     zeigen({ gegner, kurz, farbe }) {
       motive(rt, gegner, 1, .7);
       if (!bildDa) { const { x, w, h } = breit.userData; kamerabild(x, w, h); breit.needsUpdate = bildDa = true; }
