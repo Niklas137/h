@@ -88,15 +88,15 @@ export const HALLENLICHT = /* glsl */`
 uniform float uHalle,uDunst,uUeber; // uHalle 1 = Spielbetrieb, uDunst = Trübung je Meter
 vec3 dunst(vec3 c, vec3 p){ return mix(c,vec3(.011,.015,.024)*uHalle,1.-exp(-length(cameraPosition-p)*uDunst)); }
 vec3 hallenlicht(vec3 p, vec3 n){
-  vec3 q=vec3(clamp(p.x,-25.,25.),0.,clamp(p.z,-11.,11.)), l=q-p; float d=length(l)+.001, k=mix(300.,620.,uUeber); l/=d;
-  float eis=(max(dot(n,l),0.)*.82+mix(.09,.2,uUeber))*(.25+.75*clamp((p.y+1.2)/d*2.2,0.,1.))*k/(k+d*d);
+  vec3 q=vec3(clamp(p.x,-25.,25.),0.,clamp(p.z,-11.,11.)), l=q-p; float d=length(l)+.001, e=max(d-7.,0.), hoch=clamp((p.y+1.2)/d*2.2,0.,1.); l/=d;
+  float eis=(max(dot(n,l),0.)*.82+mix(.06,.2,uUeber))*mix((.6+.4*hoch)*62./(47.+e*e),(.25+.75*hoch)*651./(620.+d*d),uUeber); // im Spiel hell an der Bande, schnell abfallend
   vec3 s=normalize(vec3(p.x*.45,23.,p.z*.35)-p); float r=length(p.xz*vec2(.8,1.)), vorn=max(dot(n,s),0.)*.85+.15;
   float traverse=smoothstep(16.,24.,p.y)*exp(-pow((p.y-24.)*.16,2.));
-  eis*=mix(1.-.38*smoothstep(27.,46.,abs(p.x)),1.,uUeber); // Kurzseiten liegen dunkler
+  eis*=mix(1.-.15*smoothstep(27.,46.,abs(p.x)),1.,uUeber); // Kurzseiten liegen etwas dunkler
   float spiel=vorn*mix(1.05,.12,smoothstep(13.,24.,r))*(1.-.5*smoothstep(12.,24.,p.y))+.20*traverse, frei=vorn*mix(1.05,.95,smoothstep(15.,50.,r))+.55*traverse;
   spiel+=pow(max(n.y,0.),1.5)*.40*smoothstep(12.,22.,r)*(1.-.75*smoothstep(28.,44.,r))*(1.-.8*smoothstep(7.,15.,p.y)); // Streulicht der Traversen von oben: Haare, Schultern, Stufen
   float band=exp(-pow((p.y-10.6)*.42,2.))*smoothstep(24.,40.,r)*.16;
-  return (vec3(.90,.96,1.06)*eis*1.05+vec3(1.,.965,.90)*mix(spiel,frei,uUeber)*.62+vec3(.55,.62,.95)*band+vec3(.050,.056,.078)*mix(.42,3.2,uUeber))*uHalle;
+  return (vec3(.90,.96,1.06)*eis+vec3(1.,.965,.90)*mix(spiel,frei,uUeber)*.62+vec3(.55,.62,.95)*band+vec3(.046,.060,.084)*mix(.55,3.2,uUeber)+vec3(.018,.048,.075)*smoothstep(13.,19.,p.y)*(1.-uUeber))*uHalle;
 }`;
 /** Eigenes Material für alles Feste in der Halle: Eckfarben, optional Karte und Leuchten */
 export function hallenMaterial(u, { karte = null, leuchtet = 0, seite = THREE.FrontSide, durchsichtig = false, deck = 1, koernung = .16, glanz = 0, bloecke = false } = {}) {

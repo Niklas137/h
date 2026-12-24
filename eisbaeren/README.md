@@ -35,6 +35,9 @@ Stand 24.12.2026.
 - Gebäude, Nachbarhäuser, Gelände: [LoD2-Gebäudemodell](https://gdi.berlin.de/data/a_lod2/atom/LoD2_394_5818.zip) und [Digitales Oberflächenmodell 2026](https://gdi.berlin.de/data/bdom/atom/394_5818.zip) des Landes Berlin. Bodenbild, Schirme, Bäume, Pavillon: Luftbild TrueDOP 2024. Alles [Datenlizenz Deutschland Zero 2.0](https://www.govdata.de/dl-de/zero-2-0).
 - Brunnenfeld mit 96 Düsen, acht Medientürme und die Bildschirmwand am Kino: aus Luftbild und Fotos ausgemessen.
 - Unterrang an der Haupttribüne (Blöcke 205 bis 208), LED-Band, Suitenring, Videowürfel, Banner: aus Fotos zurückgerechnet.
+- Verglasung der Bande, Strafbänke, Türen, Tore, Enden der Spielerbänke: aus einem Vereinsfoto vom Oktober 2026 zurückgerechnet, auf etwa 0,2 m. Scheiben an der Haupttribüne 3 m breit, in Kurven und hinter den Toren 1,5 m. 2023 waren sie noch schmaler und gleich breit.
+- Ecke der Kurve über Block 214 mit Kabinen, Säulen, Lichtstreifen, Rückennummern und Fanclubtuch: aus zwei Fotos (November 2023, Oktober 2026), die auf dem Ring auf etwa 1 m übereinstimmen.
+- Helligkeit von Eis, Rängen und Bannern: an demselben Vereinsfoto abgeglichen.
 
 **Belegt**
 
@@ -57,6 +60,7 @@ Stand 24.12.2026.
 - Alle übrigen Einzelpreise in `PK` (Beispielwerte) und die gesamte Belegung.
 - Suite: Einrichtung nach Fotos der [Event Suites](https://www.eisbaeren.de/tickets/event-suite), Maße geschätzt. Von der Suite 334 liegt kein Foto vor, ihre Lage im Ring ist angenommen.
 - Umlauf, Foyer und Treppenhäuser hinter dem Glas.
+- Ecke der Kurve über Block 210 (gespiegelt) und die rechte Hälfte des Kurvenbanners. Neuere Fotos davon liegen nicht vor.
 
 **Bewusst anders**
 

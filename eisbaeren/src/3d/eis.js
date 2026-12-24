@@ -137,20 +137,34 @@ export function baueEis(u, { gross = true, logo = null } = {}) {
   const rot = new Sammler({ uv: 2 }); rot.farbe('#ffffff').band(EISWEG, .1, .25, { zu: true, uvM: 1 / 5.2 }); const rotN = rot.netz(hallenMaterial(u, { karte: leiste('PENNY.', '#cf1b2f', '#fff', 1024, 32, 2), seite: DS, koernung: .03, leuchtet: .12 })); rotN.layers.enable(1); g.add(rotN);
   const gas = new Sammler({ uv: 2 }); gas.farbe('#ffffff').band(kante, 1.09, 1.24, { zu: true, uvM: 1 / 6 }); g.add(gas.netz(hallenMaterial(u, { karte: leiste('GASAG', '#13225a', '#fff', 1024, 26, 4), seite: DS, koernung: .03, leuchtet: .1 })));
 
-  /* ---- Glas: hinter den Toren 2,4 m, seitlich 1,8 m, vor den Spielerbänken keines ---- */
-  const G = new Sammler({ uv: 2 }), P = new Sammler(), weg = teilen(nach(.07), 1.2, true);
-  const glasH = (x, z) => { if (Math.abs(x) >= 21.6) return 3.5; if (z < 0 && Math.abs(x) > .75 && Math.abs(x) < 13.9) return 0; if (z > 0 && Math.abs(x) < 9) return 2.4; return 2.95; };
-  weg.forEach((a, i) => { const c = weg[(i + 1) % weg.length], ha = glasH((a.x + c.x) / 2, (a.z + c.z) / 2); const vor = weg[(i + weg.length - 1) % weg.length], hv = glasH((a.x + vor.x) / 2, (a.z + vor.z) / 2), hp = Math.max(ha, hv);
-    if (ha) G.farbe('#ffffff').viereck([a.x, 1.1, a.z], [c.x, 1.1, c.z], [c.x, ha, c.z], [a.x, ha, a.z], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] });
-    if (hp) P.farbe('#dfe6ec').balken([a.x, 1.08, a.z], [a.x, hp + .02, a.z], .07, .05); if (ha) P.farbe('#f3f8fb', 1.1).balken([a.x, ha, a.z], [c.x, ha, c.z], .02, .02); });
-  // Glas hinter den Bänken und um die Strafbänke
-  const wand = (x0, z0, x1, z1, y0, y1) => { const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.25)); for (let i = 0; i < n; i++) { const a = [mix(x0, x1, i / n), mix(z0, z1, i / n)], c = [mix(x0, x1, (i + 1) / n), mix(z0, z1, (i + 1) / n)]; G.farbe('#ffffff').viereck([a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); P.farbe('#dfe6ec').balken([a[0], y0 - .1, a[1]], [a[0], y1, a[1]], .06, .05); P.farbe('#f3f8fb', 1.1).balken([a[0], y1, a[1]], [c[0], y1, c[1]], .02, .02); } P.farbe('#dfe6ec').balken([x1, y0 - .1, z1], [x1, y1, z1], .035, .05); };
-  for (const t of [-1, 1]) { wand(t * .75, -16.95, t * 13.9, -16.95, 1.15, 3.05); wand(t * .75, -15.1, t * .75, -16.95, 1.1, 3.0); wand(t * 13.9, -15.1, t * 13.9, -16.95, 1.1, 3.0); wand(t * 7.8, 15.1, t * 7.8, 16.9, 1.1, 3.0); wand(t * 2.4, 15.1, t * 2.4, 16.9, 1.1, 2.4); }
-  wand(-7.8, 16.9, 7.8, 16.9, 1.2, 3.3);
+  /* ---- Glas, aus einem Vereinsfoto vom Oktober 2026 zurückgerechnet (auf etwa 0,2 m): Oberkante Kurven 3,46 m, Gegenseite 2,88 m, Haupttribüne 2,67 m, vor den Spielerbänken keines ---- */
+  const G = new Sammler({ uv: 2 }), P = new Sammler(), BO = 8.58 * Math.PI / 2, HK = 3.46, HG = 2.88, HH = 2.67;
+  // Punkt der Glaslinie 8 cm hinter der Bandenkante; Lauf ab x 21,5 der Gegenseite über Kurve, Haupttribüne und anderes Ende
+  const ort = (s) => { const L = [BO, 13, BO, 43, BO, 13, BO, 43]; let k = 0; s = (s + 4 * BO + 112) % (4 * BO + 112); while (k < 7 && s > L[k]) s -= L[k++]; const q = k >> 1, a = (k % 2 ? q : q - 1 + s / BO) * Math.PI / 2, c = Math.cos(a), n = Math.sin(a), w = k % 2 ? s : 0; return [(q < 2 ? 21.5 : -21.5) + 8.58 * c - n * w, (q === 1 || q === 2 ? 6.5 : -6.5) + 8.58 * n + c * w]; };
+  const nah = (x) => 2 * BO + 34.5 - x, fern = (x) => 4 * BO + 90.5 + x, PF = { n: ['#d6dde4', .09, .05], w: ['#f4f6f9', .07, .07], s: ['#12151b', .05, .07], b: ['#1b58c8', .09, .07] };
+  const pfosten = (x, z, dx, dz, y0, y1, art) => { const [f, w, t] = PF[art]; P.farbe(f); const e = (u, v, y) => [x + dx * u - dz * v, y, z + dz * u + dx * v], K = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [u * w / 2, v * t / 2]);
+    for (let k = 0; k < 4; k++) { const A = K[k], B = K[(k + 1) % 4]; P.viereck(e(...B, y0), e(...A, y0), e(...A, y1), e(...B, y1)); } P.viereck(e(...K[0], y1), e(...K[3], y1), e(...K[2], y1), e(...K[1], y1), { n: [0, 1, 0] });
+    if (art === 'n') { P.farbe('#4d555f'); for (let y = y0 + .16; y < y1 - .05; y += .27) for (const v of [-t / 2 - .004, t / 2 + .004]) P.viereck(e(-.013, v, y - .013), e(.013, v, y - .013), e(.013, v, y + .013), e(-.013, v, y + .013)); } }; // Schrauben
+  const scheibe = (a, c, y0, y1, kante = '#eef4f8') => { G.farbe('#ffffff').viereck([a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); P.farbe(kante).balken([a[0], y1, a[1]], [c[0], y1, c[1]], .018, .018); };
+  // Lauf, Glashöhe bis zum nächsten Eintrag (0: offen), Pfostenart; w Tore in der Gegenbande, s Türen, b Enden der Bänke
+  const paar = (s, h, art, d = .2) => [[s, h, art], [s + d, h, art]], reihe = (l, h, art = 'n') => l.map((s) => [s, h, art]);
+  const FELDER = [...paar(1.11, HK, 'w', .16), [2.1, HK, 'n'], ...paar(2.85, HK, 'w', .16), [3.9, HK, 'n'], ...paar(4.73, HK, 'w', .16), ...reihe([6.25, 7.71, 9.18, 10.56, 12, 13.4, 14.8, 16.18, 17.7, 19.27, 20.71, 22.26, 23.72, 25.3, 26.88, 28.3, 29.9, 31.6, 33.2], HK), ...paar(34.9, HK, 's'), ...paar(36, HK, 's'), ...paar(37.1, HK, 's'), [39, HH, 'n'],
+    ...reihe([20.7, 17.7, 14.72, 11.73, 8.75, 7.52].map(nah), HH), ...paar(nah(6.63), HH, 's'), ...paar(nah(5.83), HH, 's'), ...reihe([3.51, .55, -.55, -3.51].map(nah), HH), ...paar(nah(-5.63), HH, 's'), ...paar(nah(-6.43), HH, 's'), ...reihe([-7.52, -8.75, -11.73, -14.72, -17.7, -20.7].map(nah), HH),
+    [83.9, HK, 'n'], ...paar(85.6, HK, 's'), ...paar(86.7, HK, 's'), ...paar(87.8, HK, 's'), ...reihe([89.7, 91.2, 92.8, 94.4, 96, 97.6, 99.15, 100.7, 102.2, 103.75, 105.3, 106.8, 108.4, 109.9, 111.45, 112.96, 114.34, 115.83, 117.27, 118.68], HK), [119.56, HK, 'w'], ...paar(120.39, HK, 'w'), ...paar(121.14, HK, 'w'), ...paar(121.86, HK, 'w'),
+    [fern(-21), HG, 'w'], ...reihe([-19.23, -17.78, -16.33].map(fern), HG), [fern(-14.53), 0, 'b'], [fern(-1.37), HG, 'b'], [fern(1.48), 0, 'b'], ...[14.5, 14.76, 15.12].map((x) => [fern(x), HG, 'w']), [fern(15.83), HG, 'b'], ...reihe([16.58, 18.12, 19.66].map(fern), HG), [fern(21.2), HK, 'n']];
+  FELDER.forEach(([s, h, art], i) => { const [t] = FELDER[(i + 1) % FELDER.length], hv = FELDER[(i + FELDER.length - 1) % FELDER.length][1], a = ort(s), c = ort(t), e = ort(s + .05), l = Math.hypot(e[0] - a[0], e[1] - a[1]), o = Math.max(h, hv);
+    pfosten(a[0], a[1], (e[0] - a[0]) / l, (e[1] - a[1]) / l, 1.08, o + (art === 'n' ? .01 : .03), art); if (h) scheibe(a, c, 1.1, h); });
+  for (const [a, c] of [[119.56, fern(-21)], [1.11, 4.89]]) for (let i = 0; i < 4; i++) { const p = ort(mix(a, c, i / 4)), r = ort(mix(a, c, (i + 1) / 4)); P.farbe('#f4f6f9').balken([p[0], HK + .02, p[1]], [r[0], HK + .02, r[1]], .07, .07); } // Rahmen der beiden Tore
+  // Glas hinter den Bänken und um Strafbänke und Zeitnehmer, ohne Pfosten
+  const wand = (x0, z0, x1, z1, y0, y1, n = 1) => { for (let i = 0; i < n; i++) scheibe([mix(x0, x1, i / n), mix(z0, z1, i / n)], [mix(x0, x1, (i + 1) / n), mix(z0, z1, (i + 1) / n)], y0, y1); };
+  for (const [x0, x1] of [[-14.5, -1.4], [1.5, 6.4], [7.1, 14.5]]) wand(x0, -17, x1, -17, 1.15, HG, Math.round((x1 - x0) / 2.2)); for (const x of [-14.5, -1.4, 1.5, 14.5]) wand(x, -15.1, x, -17, 1.1, HG);
+  for (const t of [-1, 1]) { wand(t * 7.52, 15.1, t * 7.52, 17, 1.1, HH); wand(t * 3.2, 15.6, t * 3.2, 17, 1.1, HH); for (const x of [7.52, 3.2]) pfosten(t * x, 17, 1, 0, 1, HH, 'n'); } wand(-7.52, 17, 7.52, 17, 1.2, HH, 6);
   const pf = P.netz(hallenMaterial(u, { koernung: 0, leuchtet: .16, seite: DS })); pf.layers.enable(1); g.add(pf);
+  // Spiegelung an beiden Glasflächen: Blickt man von gegenüber darauf, liegt das helle Eis im Glas; aus der Nähe spiegelt sich die dunkle eigene Tribüne
   const glas = G.netz(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: DS, uniforms: { ...u, uGlas: { value: 1 } }, vertexShader: 'varying vec3 vP,vN; varying vec2 vU; void main(){ vU=uv; vP=position; vN=normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D uRausch; uniform float uHalle,uGlas; varying vec3 vP,vN; varying vec2 vU; void main(){ vec3 v=normalize(cameraPosition-vP); float f=pow(1.-abs(dot(v,normalize(vN))),4.); float s=texture2D(uRausch,vP.xz*.21+vP.y*.13).g; float streif=smoothstep(.55,.8,texture2D(uRausch,vec2(dot(vP.xz,vec2(.07)),vP.y*.21+dot(v.xz,vec2(.3)))).g);
-      float a=(.035+.05*s*(1.-vU.y)+.42*f+.05*streif)*uGlas; gl_FragColor=vec4(vec3(.80,.90,1.)*mix(.2,1.,uHalle),a);
+    fragmentShader: `uniform sampler2D uRausch; uniform float uHalle,uGlas; varying vec3 vP,vN; varying vec2 vU; void main(){ vec3 v=normalize(cameraPosition-vP),n=normalize(vN); float f=.045+.955*pow(1.-abs(dot(v,n)),5.); f=2.*f/(1.+f);
+      vec3 r=reflect(-v,n); float hell=.03; if(r.y<-.001){ vec2 q=abs(vP.xz+r.xz*(vP.y/-r.y))-vec2(21.5,6.5); hell=mix(.62,.03,smoothstep(-.4,.4,length(max(q,0.))+min(max(q.x,q.y),0.)-8.5)); }
+      float s=texture2D(uRausch,vP.xz*.21+vP.y*.13).g; f=min(1.,f+.05*s*hell*(1.-.6*vU.y)); gl_FragColor=vec4(vec3(.90,.95,1.)*hell*mix(.12,1.,uHalle),f*uGlas);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` })); glas.renderOrder = 6; glas.name = 'glas'; g.add(glas);
@@ -174,13 +188,13 @@ export function baueEis(u, { gross = true, logo = null } = {}) {
 
   /* ---- Bänke ---- */
   const B = new Sammler(), rueck = new Sammler({ uv: 2 });
-  for (const t of [-1, 1]) { const x0 = t > 0 ? .8 : -13.85, x1 = t > 0 ? 13.85 : -.8; B.farbe('#1a1e28').quader(x0, 0, -16.95, x1, .22, -15.16); B.farbe('#20335f').quader(x0 + .3, .6, -16.72, x1 - .3, .68, -16.38); B.farbe('#141821').quader(x0 + .3, .22, -16.6, x1 - .3, .6, -16.5); B.farbe('#dfe4ec').quader(x0, .22, -16.98, x1, 1.12, -16.92); B.farbe('#12214f').quader(x0, .92, -15.32, x1, 1.0, -15.16);
+  for (const t of [-1, 1]) { const x0 = t > 0 ? 1.5 : -14.5, x1 = t > 0 ? 14.5 : -1.4; B.farbe('#1a1e28').quader(x0, 0, -16.95, x1, .22, -15.16); B.farbe('#20335f').quader(x0 + .3, .6, -16.72, x1 - .3, .68, -16.38); B.farbe('#141821').quader(x0 + .3, .22, -16.6, x1 - .3, .6, -16.5); B.farbe('#dfe4ec').quader(x0, .22, -16.98, x1, 1.12, -16.92); B.farbe('#12214f').quader(x0, .92, -15.32, x1, 1.0, -15.16);
     for (let i = 0; i < 7; i++) { const x = mix(x0, x1, (i + .5) / 7); B.farbe(t < 0 ? '#7d1a33' : '#d9dee6').quader(x - .035, 1.0, -15.28, x + .035, 1.2, -15.21); } } // Trinkflaschen auf der Ablage
-  B.farbe('#e2c22e').quader(-.72, 0, -16.9, .72, 1.15, -15.16);
-  B.farbe('#1a1e28').quader(-7.8, 0, 15.16, 7.8, .2, 16.95); for (const t of [-1, 1]) { B.farbe('#20335f').quader(Math.min(t * 2.8, t * 7.4), .6, 16.35, Math.max(t * 2.8, t * 7.4), .68, 16.7); B.farbe('#dfe4ec').quader(Math.min(t * 2.4, t * 7.8), .2, 16.88, Math.max(t * 2.4, t * 7.8), 1.12, 16.94); } B.farbe('#2b3140').quader(-2.2, .2, 15.5, 2.2, 1.0, 16.0); B.farbe('#e9edf3').quader(-2.2, 1.0, 15.42, 2.2, 1.05, 16.05);
+  B.farbe('#1a1e28').quader(-1.4, 0, -16.95, 1.5, .2, -15.16); // offenes Feld zwischen den Bänken
+  B.farbe('#1a1e28').quader(-7.5, 0, 15.16, 7.5, .2, 16.95); for (const t of [-1, 1]) { B.farbe('#20335f').quader(Math.min(t * 3.5, t * 7.2), .6, 16.35, Math.max(t * 3.5, t * 7.2), .68, 16.7); B.farbe('#dfe4ec').quader(Math.min(t * 3.2, t * 7.5), .2, 16.88, Math.max(t * 3.2, t * 7.5), 1.12, 16.94); } B.farbe('#2b3140').quader(-2.2, .2, 15.5, 2.2, 1.0, 16.0); B.farbe('#e9edf3').quader(-2.2, 1.0, 15.42, 2.2, 1.05, 16.05);
   for (const x of [-1.4, -.2, 1.0]) B.farbe('#0c0f15').quader(x - .22, 1.05, 15.68, x + .22, 1.36, 15.71);
   g.add(B.netz(hallenMaterial(u, { koernung: .06 })));
   const rk = leinwand(1024, 40, (x, w, h) => { x.fillStyle = '#13225a'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = `800 32px ${SCHRIFT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; ['EISBÄREN BERLIN', 'LIQUI MOLY', 'EISBÄREN BERLIN', 'UBER ARENA'].forEach((t, i) => x.fillText(t, (i + .5) * w / 4, h * .55)); }, { wdh: true });
-  for (const t of [-1, 1]) rueck.farbe('#fff').viereck([t > 0 ? .8 : -13.85, .34, -16.9], [t > 0 ? 13.85 : -.8, .34, -16.9], [t > 0 ? 13.85 : -.8, .85, -16.9], [t > 0 ? .8 : -13.85, .85, -16.9], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); g.add(rueck.netz(hallenMaterial(u, { karte: rk, koernung: .03, seite: DS })));
+  for (const t of [-1, 1]) rueck.farbe('#fff').viereck([t > 0 ? 1.5 : -14.5, .34, -16.9], [t > 0 ? 14.5 : -1.4, .34, -16.9], [t > 0 ? 14.5 : -1.4, .85, -16.9], [t > 0 ? 1.5 : -14.5, .85, -16.9], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); g.add(rueck.netz(hallenMaterial(u, { karte: rk, koernung: .03, seite: DS })));
   return { gruppe: g, netz, eis, glas, zeit, umfang };
 }
