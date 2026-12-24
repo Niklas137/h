@@ -3476,6 +3476,10 @@ class RealFigur {
     const wd = this.wd;
     if (wd > 0) { for (const n in this.akt) if (n !== 'dribbel') this.akt[n].setEffectiveWeight(this.akt[n].getEffectiveWeight() * (1 - wd)); this.akt.dribbel.setEffectiveWeight(wd); L = mix(L, D.L, wd); }
     else if (this.akt.dribbel) this.akt.dribbel.setEffectiveWeight(0);
+    // Tiefe, breite Laufhaltung (Videovorlage): Becken tief, Füße weiter auseinander, längere Schritte; im vollen Sprint richtet sich der Spieler etwas auf
+    const wLauf = fig.schlaeger && Config.animation.realLaufTief !== false ? glatt((this.v - 0.4) / 1.2) * (1 - 0.55 * glatt((this.v - 4.5) / 2)) : 0;
+    this.wLauf = daempf(this.wLauf || 0, wLauf, 6, dt);
+    const weit = 1 + ((Config.animation.realSchrittWeite ?? 1.22) - 1) * this.wLauf; L *= weit;
     L *= fig.groesse || 1;   // größere Spieler machen längere Schritte (Modell wird skaliert)
     this.ph = (this.ph + dt * v / L * (this.schrittKorr || 1)) % 1;   // Schrittkorrektur aus der Fußverankerung (Standfuß so schnell wie der Spieler)
     for (const g of G) this.akt[g.n].time = ((this.ph + g.off) % 1) * g.d;
@@ -3504,12 +3508,18 @@ class RealFigur {
     }
     // Bereitschaftshaltung: Becken tiefer, Knie gebeugt (Bein-IK hält die Füße der Aufnahme am Boden); im Lauf nur leicht
     if (fig.schlaeger) {
-      const tief = ((Config.animation.realHocke ?? 0.18) * wStand + 0.03 * (1 - wStand) + 0.1 * this.brems + 0.04 * this.antritt) * (1 - 0.85 * ws) * (1 - wj) * (1 - we) + 0.04 * wa, sk = this.obj.scale.x;   // Annahme: etwas tiefer   // im Schuss bringt der Clip seine eigene Hocke mit
+      const tief = ((Config.animation.realHocke ?? 0.18) * wStand + 0.03 * (1 - wStand) + (Config.animation.realLaufTiefe ?? 0.15) * this.wLauf + 0.1 * this.brems + 0.04 * this.antritt) * (1 - 0.85 * ws) * (1 - wj) * (1 - we) + 0.04 * wa, sk = this.obj.scale.x;   // Annahme: etwas tiefer   // im Schuss bringt der Clip seine eigene Hocke mit
       const fuss = ['Left', 'Right'].map(l => ({ l, p: B[l + 'Foot'].getWorldPosition(new V3()), q: B[l + 'Foot'].getWorldQuaternion(new Q4()) }));
+      // Füße seitlich auseinander und in Laufrichtung weiter ausgreifend, Spitzen leicht nach außen
+      const wB = (1 - ws) * (1 - wj) * (1 - we), breit = (Config.animation.realBreite ?? 0.08) * Math.max(this.wLauf, 0.8 * wStand) * wB, hx = B.Hips.getWorldPosition(new V3());
+      if (Config.animation.realLaufTief !== false && breit > 1e-4) for (const f of fuss) {
+        const s = f.l === 'Left' ? 1 : -1, seit = _rv[0].set(1, 0, 0).applyQuaternion(wqB), nach = _rv[1].set(0, 0, 1).applyQuaternion(wqB), d = _rv[2].subVectors(f.p, hx).dot(nach);
+        f.p.addScaledVector(seit, s * breit * sk).addScaledVector(nach, d * (weit - 1) * wB); f.q.premultiply(_rq[2].setFromAxisAngle(ACHSE_Y, s * 1.5 * breit));
+      }
       const hp = B.Hips.getWorldPosition(new V3()); hp.y -= tief; hp.addScaledVector(new V3(0, 0, 1).applyQuaternion(wq), (-0.04 * wStand - 0.09 * this.brems + 0.03 * this.antritt) * (1 - ws) * (1 - wj) * (1 - we));   // Gesäß etwas zurück
       B.Hips.parent.worldToLocal(hp); B.Hips.position.copy(hp); B.Hips.updateMatrixWorld(true);
       for (const f of fuss) {
-        const knie = B[f.l + 'Leg'].getWorldPosition(new V3()).add(new V3(f.l === 'Left' ? 0.06 : -0.06, 0, 0.5).applyQuaternion(wqB));
+        const knie = B[f.l + 'Leg'].getWorldPosition(new V3()).add(new V3((f.l === 'Left' ? 1 : -1) * (0.06 + breit), 0, 0.5).applyQuaternion(wqB));
         this.ik2(B[f.l + 'UpLeg'], B[f.l + 'Leg'], B[f.l + 'Foot'], f.p, knie, this.bein[f.l][0] * sk, this.bein[f.l][1] * sk);
         setzeWeltQuat(B[f.l + 'Foot'], f.q);
       }
