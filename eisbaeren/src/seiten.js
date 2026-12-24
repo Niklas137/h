@@ -17,6 +17,22 @@ function spielzeile(s) {
 }
 const tabelle = (n) => `<div class="tabrahmen"><table class="tabelle"><caption>PENNY DEL, Stand nach dem 23.12.2026</caption><thead><tr><th scope="col">Platz</th><th scope="col">Team</th><th scope="col">Spiele</th><th scope="col">Tore</th><th scope="col">Punkte</th></tr></thead><tbody>${TABELLE.slice(0, n).map((t, i) => `<tr${t[0] === 'Eisbären Berlin' ? ' class="wir"' : ''}><td>${i + 1}</td><th scope="row">${t[0]}</th><td>${t[1]}</td><td>${t[2]}</td><td><b>${t[3]}</b></td></tr>`).join('')}</tbody></table></div>`;
 
+const KREFELD = 'Krefeld, 3:2 am 13.12.2026', KOELN = 'Köln, 1:4 am 06.12.2026';
+export const ALBUM = [
+  ['b088', 'Markus Vikingstad im Zweikampf mit C. J. Suess', KREFELD],
+  ['b105', 'Leonhard Pföderl vor dem Krefelder Tor', KREFELD],
+  ['h058', 'Andreas Eder und Carlos Händel kämpfen um den Puck', KOELN],
+  ['b086', 'Eric Hördler und Mick Köhler vor dem Krefelder Tor', KREFELD],
+  ['k121', 'Korbinian Geibel erkämpft den Puck vor dem eigenen Tor', KREFELD],
+  ['h083', 'Felix Brückmann sichert den Schuss von Manuel Wiederer', KOELN],
+  ['h077', 'Liam Kirk vor Jonas Neffin im eigenen Drittel', KOELN],
+  ['b102', 'Andreas Eder und Max Gildon vor dem Krefelder Tor', KREFELD],
+  ['k114', 'Frederik Tiffels zwischen zwei Krefeldern', KREFELD],
+  ['b103', 'Gabriel Fontaine umringt von drei Krefeldern', KREFELD],
+].filter(([k]) => BILDER[k]).slice(0, 7);
+const album = () => `<section class="breit abstand"><h2>${ALBUM.some((a) => a[2] === KOELN) ? 'Bilder der letzten Heimspiele' : 'Bilder vom 3:2 gegen Krefeld'}</h2><ul class="album">${ALBUM.map(([k, t, w], i) => `<li><button data-foto="${i}" aria-label="Foto vergrößern: ${esc(t)}">${bild(k, '')}<span><b>${esc(t)}</b>gegen ${esc(w)}</span></button></li>`).join('')}</ul>${quelle}</section>`;
+const kurve = (s) => { const k = ['c412', 'c426', 'w058'].find((x) => BILDER[x]); return !k ? '' : `<section class="kurve">${bild(k, { c412: 'Choreografie der Hartmut-Nickel-Kurve beim Halbfinale gegen Köln', c426: 'Choreografie der Eisbären-Fans beim Finale gegen Mannheim', w058: 'Choreografie der Eisbären-Fans beim Winter Game in Dresden' }[k])}<div class="breit"><h2>Die Kurve steht. Du auch?</h2><p>${{ c412: 'Choreografie zum Play-off-Halbfinale gegen Köln am 12. April 2026.', c426: 'Choreografie zum zweiten Finalspiel gegen Mannheim am 26. April 2026.', w058: 'Choreografie zum Winter Game in Dresden am 10. Januar 2026.' }[k]}</p><a class="knopf hellknopf" href="#/tickets/${s.id}">Stehplatz ab ${euro(PK[7].preis[0])}</a></div><span class="bq hell">Foto: <a href="#/bildnachweis">Sandro Halank, CC BY-SA 4.0</a></span></section>`; };
+
 export const start = () => {
   const s = heimspiele()[0], g = team(s.gegner);
   return `<section class="held">${bild('b092', 'Leonhard Pföderl mit der Nummer 93 zieht vor dem Krefelder Tor ab', 'heldbild')}
@@ -34,7 +50,8 @@ export const start = () => {
   </section>
   <section class="arenateaser"><a href="#/tickets/${s.id}" aria-label="3D-Platzwahl öffnen">${bild('arena3d', '3D-Modell der Uber Arena mit Eisfläche, Rängen und Videowürfel')}
     <div class="breit"><h2>Setz dich, bevor du kaufst.</h2><p>Flieg durch die Arena, tippe auf einen Block und sieh das Eis genau von deinem Platz aus.</p><span class="knopf hellknopf">Arena in 3D öffnen</span></div></a></section>
-  <section class="breit abstand"><h2>Neues vom Eis</h2><div class="news">${NEWS.map((n, i) => `<article class="${i ? '' : 'gross'}"><a href="${n.u}" rel="noopener">${bild(n.b, '')}<div><time>${n.d}</time><h3>${esc(n.t)}</h3><p>${esc(n.x)}</p></div></a></article>`).join('')}</div>${quelle}<p class="klein">Die Bilder zeigen das Heimspiel gegen Krefeld am 13.12.2026.</p></section>
+  <section class="breit abstand"><h2>Neues vom Eis</h2><div class="news">${NEWS.map((n, i) => `<article class="${i ? '' : 'gross'}"><a href="${n.u}" rel="noopener">${bild(n.b, n.alt)}<div><time>${n.d}</time><h3>${esc(n.t)}</h3><p>${esc(n.x)}</p></div></a></article>`).join('')}</div>${quelle}<p class="klein">Die Bilder zeigen das Heimspiel gegen Krefeld am 13.12.2026.</p></section>
+  ${kurve(s)}${album()}
   ${GESICHTER.length < 4 ? '' : `<section class="breit abstand teamstreifen"><div class="kopfzeile"><h2>Gesichter der Mannschaft</h2><a class="mehr" href="#/team">Ganzer Kader</a></div><div class="gesichter">${GESICHTER.slice(0, 4).map(gesicht).join('')}</div>${quelle}</section>`}`;
 };
 const GESICHTER = [['p93', 93, 'Leonhard Pföderl', 'Sturm'], ['p18', 18, 'Jonas Müller', 'Abwehr'], ['p43', 43, 'Andreas Eder', 'Sturm'], ['p77', 77, 'Eric Hördler', 'Sturm'], ['p40', 40, 'Korbinian Geibel', 'Abwehr'], ['p83', 83, 'Moritz Kretzschmar', 'Abwehr'], ['p73', 73, 'Lennart Neiße', 'Tor']].filter(([k]) => BILDER[k]);
@@ -57,7 +74,7 @@ export const arenaSeite = () => `<section class="arenakopf">${BILDER.aussen ? bi
     <div><h2>Barrierefrei</h2><p>Rollstuhlplätze bucht der Verein persönlich: <a href="tel:+493097184040">030 97 18 40 40</a>.</p><p>Eine eingetragene Begleitperson kann ein ermäßigtes Ticket kaufen.</p></div>
     <div><h2>Gästefans</h2><p>Euer Block ist die 412 im Oberrang, mit freier Platzwahl.</p></div>
   </div>
-  <div class="bildpaar">${BILDER.innen1 ? `<figure>${bild('innen1', 'Blick in die volle Arena bei einem Eisbären-Heimspiel')}</figure>` : ''}<figure>${bild('b098', 'Eisbären-Angriff vor dem Krefelder Tor')}</figure></div>${quelle}
+  <div class="bildpaar">${BILDER.c426 ? `<figure>${bild('c426', 'Choreografie der Fans beim Finale gegen Mannheim am 26. April 2026')}</figure>` : ''}${BILDER.innen1 ? `<figure>${bild('innen1', 'Blick in die volle Arena bei einem Eisbären-Heimspiel')}</figure>` : ''}<figure>${bild('b098', 'Eisbären-Angriff vor dem Krefelder Tor')}</figure></div>${quelle}
   <a class="knopf rot riesig" href="#/tickets">Plätze wählen</a></section>`;
 
 export const impressum = () => `<section class="breit abstand seite text"><h1>Impressum</h1><p>Dies ist ein Gestaltungskonzept und kein Angebot des Vereins. Vor einer Veröffentlichung trägt der Betreiber hier seine Angaben nach § 5 DDG ein:</p><ul><li>[Firmierung mit Rechtsform]</li><li>[ladungsfähige Anschrift]</li><li>[Vertretungsberechtigte]</li><li>[Telefon und E-Mail]</li><li>[Registergericht und Registernummer]</li><li>[USt-IdNr.]</li><li>[Verantwortlich nach § 18 Abs. 2 MStV]</li></ul></section>`;

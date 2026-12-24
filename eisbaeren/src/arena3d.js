@@ -133,7 +133,7 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
   const scene = new THREE.Scene(); scene.background = C(FARBE.nacht); scene.fog = new THREE.Fog(FARBE.nacht, 260, 520);
   const cam = new THREE.PerspectiveCamera(42, 1, .08, 700);
 
-  scene.add(new THREE.HemisphereLight('#dbe8ff', '#3a3044', 1.75));
+  scene.add(new THREE.HemisphereLight('#dbe8ff', '#4a4260', 2.3));
   const key = new THREE.DirectionalLight('#ffffff', 1.5); key.position.set(-20, 60, 30); scene.add(key);
   const rim = new THREE.DirectionalLight('#8fb6ff', .7); rim.position.set(40, 30, -50); scene.add(rim);
   const eislicht = new THREE.PointLight('#dff1ff', 900, 75, 1.7); eislicht.position.set(0, 13, 0); scene.add(eislicht);
@@ -346,7 +346,7 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
 
   /* ---------- Kamera ---------- */
   const zustand = { pos: V(0, 0, 0), ziel: V(0, 0, 0), fov: 42 }; let flug = null;
-  const orbit = { a: 2.25, h: .82, d: 1, az: 2.25, hz: .82, dz: 1 }; const blick = { yaw: 0, pitch: 0, yz: 0, pz: 0, basis: V(0, 0, -1) }; const schwenk = { x: 0, y: 0, z: 1, xz: 0, yz: 0, zz: 1 };
+  const orbit = { a: 2.25, h: .82, d: 1.14, az: 2.25, hz: .82, dz: 1.14 }; const blick = { yaw: 0, pitch: 0, yz: 0, pz: 0, basis: V(0, 0, -1) }; const schwenk = { x: 0, y: 0, z: 1, xz: 0, yz: 0, zz: 1 };
   const hoch = () => cam.aspect < 1;
   function orbitPose() { const r = (cam.aspect < 1 ? 172 / Math.pow(cam.aspect, .62) : 158 / Math.min(1.25, Math.pow(cam.aspect, .35))) * orbit.d; const c = Math.cos(orbit.h), y = Math.sin(orbit.h); return { pos: V(Math.sin(orbit.a) * c * r + MX, y * r, Math.cos(orbit.a) * c * r), ziel: V(MX, hoch() ? 2 : -4, 0), fov: 42 }; }
   function blockPose() {
@@ -359,7 +359,7 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
   let suitePos = 'lounge'; const SP = { lounge: [V(-3.2, 1.62, 3.3), V(.9, .85, -5)], bar: [V(-.8, 1.62, -.6), V(-.3, .7, -9)], fenster: [V(0, 1.35, -4.85), V(-.2, -3.4, -26)] };
   function pose() {
     if (modus === 'uebersicht') return orbitPose(); if (modus === 'block') return blockPose();
-    if (modus === 'sitz') { const p = teile[aktiv].b.plaetze[sitzIdx], y = p.y + (teile[aktiv].b.steh ? 1.7 : 1.34); const pos = V(p.x + p.dx * .1, y, p.z + p.dz * .1); return blickPose(pos, V(p.x * .12, y > 14 ? 1.5 : 1, p.z * .12).sub(pos).normalize(), hoch() ? 74 : 60); }
+    if (modus === 'sitz') { const p = teile[aktiv].b.plaetze[sitzIdx], y = p.y + (teile[aktiv].b.steh ? 1.76 : 1.42) + (hoch() ? .16 : 0); const pos = V(p.x + p.dx * .1, y, p.z + p.dz * .1); return blickPose(pos, V(p.x * .12, y > 14 ? 1.5 : 1, p.z * .12).sub(pos).normalize(), hoch() ? 74 : 60); }
     const [a, z] = SP[suitePos], pos = a.clone().add(suite.position); return blickPose(pos, z.clone().add(suite.position).sub(pos).normalize(), hoch() ? 80 : 62);
   }
   function starteFlug(dauer = 1.7) {
@@ -419,7 +419,7 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
     orbit.a += (orbit.az - orbit.a) * k; orbit.h += (orbit.hz - orbit.h) * k; orbit.d += (orbit.dz - orbit.d) * k; blick.yaw += (blick.yz - blick.yaw) * k; blick.pitch += (blick.pz - blick.pitch) * k; schwenk.x += (schwenk.xz - schwenk.x) * k; schwenk.y += (schwenk.yz - schwenk.y) * k; schwenk.z += (schwenk.zz - schwenk.z) * k;
     const z = pose();
     if (flug) { flug.t += dt / flug.dauer; const e = ease(Math.min(1, flug.t)); zustand.pos.lerpVectors(flug.von.pos, z.pos, e); zustand.pos.y += Math.sin(e * Math.PI) * flug.hub; zustand.ziel.lerpVectors(flug.von.ziel, z.ziel, e); zustand.fov = flug.von.fov + (z.fov - flug.von.fov) * e; if (flug.t >= 1) flug = null; } else { zustand.pos.copy(z.pos); zustand.ziel.copy(z.ziel); zustand.fov = z.fov; }
-    cam.position.copy(zustand.pos); cam.lookAt(zustand.ziel); cam.fov = zustand.fov; cam.updateProjectionMatrix();
+    cam.position.copy(zustand.pos); cam.lookAt(zustand.ziel); cam.fov = zustand.fov; cam.near = Math.max(.08, Math.min(30, (zustand.pos.y - 34) * .5)); cam.updateProjectionMatrix(); // weit weg: größere Nahgrenze, sonst flimmert das Eis
     const kk = ruhig ? 1 : 1 - Math.exp(-dt * 3.2); huelleO += (Math.min(huelleZiel, dachZiel ? 1 : .3) - huelleO) * kk; dachO += (dachZiel - dachO) * kk;
     huelle.visible = huelleO > .02; dach.visible = dachO > .02; lamMat.opacity = .9 * huelleO; led.material.opacity = huelleO; tr.opacity = dachO; pan.opacity = .2 * dachO; lamMat.depthWrite = huelleO > .6; tr.depthWrite = dachO > .6;
     if (!ruhig || !spielerM.userData.an) { spielen(uhr + 20); spielerM.userData.an = true; }
@@ -435,7 +435,7 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
   return {
     start() { if (lauft) return; lauft = true; letzte = performance.now(); raf = requestAnimationFrame(tick); }, stop() { lauft = false; cancelAnimationFrame(raf); },
     setSpiel(s) { spiel = s; spielerBauen(); fuellen(); licht(); },
-    uebersicht({ dachAuf = true } = {}) { aktiv && faerben(aktiv); const a = aktiv; aktiv = null; dachZiel = dachAuf ? 0 : 1; if (a) { const m = teile[a].mitte; orbit.a = orbit.az = Math.atan2(-m.x, -m.z); } orbit.dz = 1; zeige('uebersicht'); if (a) faerben(a); starteFlug(1.8); },
+    uebersicht({ dachAuf = true } = {}) { aktiv && faerben(aktiv); const a = aktiv; aktiv = null; dachZiel = dachAuf ? 0 : 1; if (a) { const m = teile[a].mitte; orbit.a = orbit.az = Math.atan2(-m.x, -m.z); } orbit.dz = 1.14; zeige('uebersicht'); if (a) faerben(a); starteFlug(1.8); },
     dachAuf() { dachZiel = 0; },
     block(n) { const a = aktiv; hoverB = null; aktiv = n; zeige('block'); if (a) faerben(a); starteFlug(1.9); },
     sitz(n, i) { const a = aktiv; hoverB = null; aktiv = n; sitzIdx = i; zeige('sitz'); if (a) faerben(a); starteFlug(1.9); },

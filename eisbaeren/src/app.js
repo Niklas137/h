@@ -1,4 +1,5 @@
 import * as S from './seiten.js';
+import { BILDER } from './bilder.js';
 import { oeffne, schliesse } from './buchung.js';
 
 const inhalt = document.getElementById('inhalt'), menue = document.getElementById('menue'), kopf = document.getElementById('kopf');
@@ -15,4 +16,11 @@ function route() {
 menue.addEventListener('click', () => { const an = kopf.classList.toggle('offen'); menue.setAttribute('aria-expanded', an); });
 document.querySelector('.sprung').addEventListener('click', (e) => { e.preventDefault(); inhalt.focus(); inhalt.scrollIntoView(); });
 inhalt.addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; document.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', x === b)); document.getElementById('liste').classList.toggle('nurheim', b.dataset.f === 'heim'); });
+// Großansicht der Fotos
+const gross = document.getElementById('gross'); let foto = 0;
+function zeigeFoto(i) { foto = (i + S.ALBUM.length) % S.ALBUM.length; const [k, t, w] = S.ALBUM[foto], b = gross.querySelector('img') || gross.insertAdjacentElement('afterbegin', new Image()); b.src = BILDER[k]; b.alt = t; gross.querySelector('p').innerHTML = `<b>${S.esc(t)}</b> gegen ${S.esc(w)} <span>${foto + 1} von ${S.ALBUM.length}</span>`; }
+inhalt.addEventListener('click', (e) => { const b = e.target.closest('[data-foto]'); if (b) { zeigeFoto(+b.dataset.foto); gross.showModal(); } });
+gross.addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (b) zeigeFoto(foto + +b.dataset.w); else if (e.target === gross || e.target.closest('[data-zu]')) gross.close(); });
+gross.addEventListener('keydown', (e) => { const w = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (w) zeigeFoto(foto + w); });
+addEventListener('hashchange', () => gross.open && gross.close());
 addEventListener('hashchange', route); route();

@@ -19,6 +19,10 @@ npm test           # Klickwege in Chromium (Playwright nötig)
 | `src/seiten.js`, `src/stil.css`, `src/app.js` | Seiten, Gestaltung, Navigation |
 | `bilder/` | Fotos mit `nachweis.json` |
 
+## Fotos ergänzen
+
+Bild als `bilder/<schlüssel>.webp` ablegen, Quelle in `bilder/nachweis.json` eintragen, neu bauen. Diese Schlüssel sind in `src/seiten.js` vorbereitet und erscheinen automatisch, sobald die Datei da ist: `aussen` (Arena außen), `innen1` (Arena innen), `c412`, `c426`, `w058` (Choreografien), `h058`, `h077`, `h083` (Köln, 06.12.2026), `k114`, `k121` (Krefeld), `p93`, `p40`, `p73` (Porträts).
+
 ## Was belegt ist
 
 Stand 24.12.2026.

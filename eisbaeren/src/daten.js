@@ -73,9 +73,9 @@ export const KADER = {
 };
 
 export const NEWS = [
-  { d: '23.12.2026', t: 'Penaltysieg am Seilersee', x: '3:2 nach Penaltyschießen in Iserlohn: Die Eisbären gehen mit einem Auswärtssieg in die Feiertage.', u: 'https://www.eisbaeren.de/news/detail/penaltysieg-am-seilersee', b: 'b107' },
-  { d: 'Dezember 2026', t: 'Historisches Halbfinale', x: 'In der Champions Hockey League steht Berlin unter den besten vier Teams. Am 19. Januar kommt Mannheim.', u: 'https://www.eisbaeren.de/news/detail/vorverkaufsstart-zum-chl-halbfinale', b: 'b094' },
-  { d: '8. und 10. Januar 2027', t: 'Kältebus-Aktionstage', x: 'Mit jedem Kältebus-Paket bekommst du einen Schlauchschal und spendest einen weiteren an die Berliner Stadtmission.', u: 'https://www.eisbaeren.de/news/detail/kaeltebus-aktionstage-am-8-10-januar-2027', b: 'b082' },
+  { d: '23.12.2026', t: 'Penaltysieg am Seilersee', x: '3:2 nach Penaltyschießen in Iserlohn: Die Eisbären gehen mit einem Auswärtssieg in die Feiertage.', u: 'https://www.eisbaeren.de/news/detail/penaltysieg-am-seilersee', b: 'b107', alt: 'Kai Wissmann vor dem Krefelder Tor' },
+  { d: 'Dezember 2026', t: 'Historisches Halbfinale', x: 'In der Champions Hockey League steht Berlin unter den besten vier Teams. Am 19. Januar kommt Mannheim.', u: 'https://www.eisbaeren.de/news/detail/vorverkaufsstart-zum-chl-halbfinale', b: 'b094', alt: 'Frederik Tiffels im Laufduell hinter dem Tor' },
+  { d: '8. und 10. Januar 2027', t: 'Kältebus-Aktionstage', x: 'Mit jedem Kältebus-Paket bekommst du einen Schlauchschal und spendest einen weiteren an die Berliner Stadtmission.', u: 'https://www.eisbaeren.de/news/detail/kaeltebus-aktionstage-am-8-10-januar-2027', b: 'b082', alt: 'Riley Damiani im Zweikampf an der Bande' },
 ];
 
 // Preiskategorien. Blockzuordnung nach der Dauerkarten-Preisliste 2025/26 des Vereins.
