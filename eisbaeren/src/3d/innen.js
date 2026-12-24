@@ -58,7 +58,7 @@ export function baueRing(u) {
   const alle = [...RUND, RUND[0]], kurvT = abschnitte(kurvenRing), [B0, B1] = BAND, [S0, S1] = SUITE_Y, [O0, O1] = BRUESTUNG, TU = TIEFE.unten, TO = TIEFE.oben;
   const HELL = '#c2c1bc', WAND = '#14171f', WAND2 = '#1f232d', CREME = '#d8cdb8';
   /** Platz mit Stuhl; besetzt mit Wahrscheinlichkeit k. hocker: Barhocker statt Sessel */
-  const platz = (art, x, y, z, w, k = .7, hocker = false) => { zahl[art]++; if (hocker) { s.farbe('#23211f').rohr([x, y, z], [x, y + .72, z], .025, 6).rohr([x, y + .72, z], [x, y + .8, z], .19, 10); s.flaeche([0, 1, 2, 3, 4, 5].map((i) => [x + Math.cos(-i * 1.047) * .19, z + Math.sin(-i * 1.047) * .19]), y + .8); } else sitze.push({ x, y, z, w }); if (r() < k) leute.push({ x, y: hocker ? y + .34 : y, z, w, steh: false }); };
+  const lage = [], platz = (art, x, y, z, w, k = .7, hocker = false) => { zahl[art]++; lage.push([x, z, art]); if (hocker) { s.farbe('#23211f').rohr([x, y, z], [x, y + .72, z], .025, 6).rohr([x, y + .72, z], [x, y + .8, z], .19, 10); s.flaeche([0, 1, 2, 3, 4, 5].map((i) => [x + Math.cos(-i * 1.047) * .19, z + Math.sin(-i * 1.047) * .19]), y + .8); } else sitze.push({ x, y, z, w }); if (r() < k) leute.push({ x, y: hocker ? y + .34 : y, z, w, steh: false }); };
   const boden = (st, d0, d1, y, f, k = 1, unten = false) => { s.farbe(f, k); for (let i = 1; i < st.length; i++) { const [a, b] = [st[i - 1], st[i]].map((q) => [q.x + q.nx * d0, q.z + q.nz * d0]), [c, d] = [st[i], st[i - 1]].map((q) => [q.x + q.nx * d1, q.z + q.nz * d1]); s.zu(P3(a, y), P3(b, y), P3(c, y), P3(d, y), [0, unten ? -1 : 1, 0]); } };
   const streifen = (F, B, y, unten) => { for (let i = 1; i < F.length; i++) s.zu(P3(F[i - 1], y), P3(F[i], y), P3(B[i], y), P3(B[i - 1], y), [0, unten ? -1 : 1, 0], { ao: [1, 1, .8, .8] }); };
   /** Trennwand quer zur Reihe: vorn niedrig, hinten bis zur Decke. K: [Tiefe, Oberkante], unten y0, Dicke b */
@@ -194,7 +194,7 @@ export function baueRing(u) {
   const versatz = { value: new THREE.Vector2() }, bandTex = leinwand(4096, 288, () => {}, { wdh: true }), L = new Sammler({ uv: 2 }); L.farbe('#ffffff').band(weg(alle, -.02), B0, B1, { uvM: 4 / UMFANG }); viertel(L); const led = L.netz(leuchtMaterial({ karte: bandTex, staerke: 1.05, versatz })); led.layers.enable(1); g.add(led);
   const oben = h.netz(hallenMaterial(u, { seite: DS, koernung: .14 }));
   const gluehen = scheine(lichter); gluehen.layers.enable(1); g.add(gluehen);
-  return { gruppe: g, oben, rueckwand, leute, sitze, zahl, versatz, scheine: [gluehen],
+  return { gruppe: g, oben, rueckwand, leute, sitze, zahl, lage, versatz, scheine: [gluehen],
     band(gegner) { motive(bandTex, gegner, 2, .74, 880); } }; // Uber-Eats-Zeile wie im Foto rund 16 m lang und achtmal rundum
 }
 /** Vier Motive übereinander, je Zeile ein Text rundum wiederholt. Das erste ist auf einem Vereinsfoto vom Oktober 2026 zu sehen. */
