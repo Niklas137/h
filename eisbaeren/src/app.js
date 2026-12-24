@@ -7,8 +7,8 @@ const SEITEN = { '': [S.start, 'Start'], spiele: [S.spiele, 'Spiele'], team: [S.
 let erste = true;
 function menueZu() { kopf.classList.remove('offen'); menue.setAttribute('aria-expanded', 'false'); }
 function route() {
-  const [, seite = '', id] = location.hash.split('/'); menueZu();
-  if (seite === 'tickets') { if (!inhalt.firstChild) inhalt.innerHTML = S.start(); document.title = 'Tickets, Eisbären Berlin (Konzept)'; oeffne(id); erste = false; return; }
+  const [, seite = '', id, ort] = location.hash.split('/'); menueZu();
+  if (seite === 'tickets') { if (!inhalt.firstChild) inhalt.innerHTML = S.start(); document.title = 'Tickets, Eisbären Berlin (Konzept)'; oeffne(id, ort); erste = false; return; }
   schliesse(); const [f, t] = SEITEN[seite] || SEITEN['']; inhalt.innerHTML = f(); document.title = `${t}, Eisbären Berlin (Konzept)`;
   document.querySelectorAll('#nav a').forEach((a) => (a.hash === '#/' + seite && seite ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.body.classList.toggle('mitheld', !SEITEN[seite] || !seite); scrollTo(0, 0); if (!erste) inhalt.focus({ preventScroll: true }); erste = false;

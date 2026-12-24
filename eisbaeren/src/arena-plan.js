@@ -5,14 +5,16 @@ const S = 60 / 736, CX = 1199, CY = 724;
 const m = ([x, y]) => [(x - CX) * S, (y - CY) * S];
 const spiegel = (q) => [q[1], q[0], q[3], q[2]].map(([x, y]) => [x, 2 * CY - y]);
 
-export const STUFE = 0.86; // Reihentiefe in m
-const SITZ = 0.53;
+export const STUFE = 0.80; // Reihentiefe in m, Sitzbreite so, dass bekannte Platzangaben passen (406: Reihe 8, Platz 19)
+const SITZ = 0.49;
 
-// innen A, innen B, außen A, außen B (Planpixel), Unterkante innen in m, Steigung je Reihe, Anstieg der Steigung
+// innen A, innen B, außen A, außen B (Planpixel), Unterkante innen in m, Steigung je Reihe, Anstieg der Steigung.
+// oben: Höhe der letzten Reihe. Aus einem Innenfoto vermessen: letzte Reihe Unterrang 6,3 bis 7,9 m, Umlauf 8,2 m, LED-Band 10,2 bis 11 m, Oberrang ab 15,3 m.
+// 205 bis 208: Steigung .35 aus den Treppenstufen eines Vereinsfotos vom Oktober 2026 (17 Stufen, Restfehler 0,2 Pixel).
 const roh = {};
 const L = (n, q, o) => { roh[n] = { q, ...o }; };
-const U = { h0: 0.55, st: 0.27, zu: 0.011, rang: 'unten' };
-const O = { h0: 15.6, st: 0.5, zu: 0.004, rang: 'oben' };
+const U = { h0: 0.55, st: 0.27, oben: 7.5, rang: 'unten' };
+const O = { h0: 15.3, st: 0.5, zu: 0.004, rang: 'oben' };
 const paar = (a, b, q, o) => { L(a, q, o); L(b, spiegel(q), o); };
 
 L('201', [[829, 803], [829, 645], [583, 803], [583, 645]], { ...U, pk: 4 });
@@ -20,21 +22,21 @@ paar('220', '202', [[829, 643], [845, 592], [583, 643], [628, 466]], { ...U, pk:
 paar('219', '203', [[847, 588], [883, 554], [630, 462], [755, 337]], { ...U, pk: 4 });
 paar('218', '204', [[886, 551], [935, 536], [759, 334], [935, 292]], { ...U, pk: 3 });
 paar('217', 'x', [[938, 536], [986, 536], [938, 292], [986, 292]], { ...U, pk: 3 }); delete roh.x;
-L('104', [[990, 510], [1066, 510], [990, 310], [1066, 310]], { ...U, h0: 1.25, pk: 'premium' });
-L('103', [[1070, 510], [1197, 510], [1070, 310], [1197, 310]], { ...U, h0: 1.25, pk: 'premium' });
-L('102', [[1201, 510], [1328, 510], [1201, 310], [1328, 310]], { ...U, h0: 1.25, pk: 'premium' });
-L('101', [[1332, 510], [1409, 510], [1332, 310], [1409, 310]], { ...U, h0: 1.25, pk: 'premium' });
+L('104', [[990, 510], [1066, 510], [990, 310], [1066, 310]], { ...U, h0: 1.25, oben: 6.3, pk: 'premium' });
+L('103', [[1070, 510], [1197, 510], [1070, 310], [1197, 310]], { ...U, h0: 1.25, oben: 6.3, pk: 'premium' });
+L('102', [[1201, 510], [1328, 510], [1201, 310], [1328, 310]], { ...U, h0: 1.25, oben: 6.3, pk: 'premium' });
+L('101', [[1332, 510], [1409, 510], [1332, 310], [1409, 310]], { ...U, h0: 1.25, oben: 6.3, pk: 'premium' });
 L('216', [[1413, 536], [1459, 536], [1413, 292], [1459, 292]], { ...U, pk: 3 });
-L('205', [[1066, 914], [938, 914], [1066, 1137], [938, 1137]], { ...U, pk: 2 });
-L('206', [[1197, 936], [1070, 936], [1197, 1137], [1070, 1137]], { ...U, h0: 1.1, pk: 1 });
-L('207', [[1328, 936], [1201, 936], [1328, 1137], [1201, 1137]], { ...U, h0: 1.1, pk: 1 });
-L('208', [[1459, 914], [1332, 914], [1459, 1137], [1332, 1137]], { ...U, pk: 2 });
-const H = { ...U, h0: 7.2, st: 0.42, zu: 0 };
+L('205', [[1066, 914], [938, 914], [1066, 1137], [938, 1137]], { ...U, oben: 6.6, pk: 2 });
+L('206', [[1197, 936], [1070, 936], [1197, 1137], [1070, 1137]], { ...U, h0: 1.1, oben: 6.6, pk: 1 });
+L('207', [[1328, 936], [1201, 936], [1328, 1137], [1201, 1137]], { ...U, h0: 1.1, oben: 6.6, pk: 1 });
+L('208', [[1459, 914], [1332, 914], [1459, 1137], [1332, 1137]], { ...U, oben: 6.6, pk: 2 });
+const H = { ...U, h0: 5.3, st: 0.42, oben: 7.9 };
 paar('215', '209', [[1480, 365], [1599, 401], [1463, 292], [1640, 335]], { ...H, pk: 3 });
 paar('214', '210', [[1602, 404], [1702, 504], [1643, 338], [1769, 463]], { ...H, pk: 3 });
 paar('213', '211', [[1704, 508], [1739, 643], [1772, 467], [1815, 643]], { ...H, pk: 5, steh: true });
 L('212', [[1739, 646], [1739, 802], [1815, 646], [1815, 802]], { ...H, pk: 5, steh: true });
-const K = { h0: 0.6, st: 0.24, zu: 0, rang: 'kurve', pk: 7, steh: true };
+const K = { h0: 0.6, st: 0.40, oben: 4.6, rang: 'kurve', pk: 7, steh: true };
 paar('D212', 'E211', [[1605, 622], [1605, 721], [1712, 583], [1721, 721]], K);
 paar('C214', 'F210', [[1566, 544], [1602, 604], [1645, 464], [1711, 577]], K);
 paar('A215', 'G209', [[1547, 527], [1563, 540], [1563, 404], [1642, 459]], K);
@@ -71,20 +73,24 @@ const SEITE = (n) => {
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-export const hoehe = (b, r) => b.h0 + b.st * r + b.zu * r * (r - 1) / 2;
+export const hoehe = (b, r) => b.h0 + b.st * r + b.zu * r * (r - 1) / 2; // Oberkante der Stufe in Reihe r (ab 0)
 
+// Der Saalplan zeichnet die Blöcke bis an die Bande. Echt liegt dazwischen ein Gang: innere Ecken auf mindestens 1,45 m Abstand schieben.
+const zurBande = ([x, z]) => { const a = Math.abs(x) - 21.5, b = Math.abs(z) - 6.5; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 8.5; };
+const abruecken = (i, a) => { let p = i, t = 0; while (zurBande(p) < 1.45 && t < .3) p = mix(i, a, (t += .005)); return p; };
 function bauen(name, d) {
-  const [ia, ib, aa, ab] = d.q.map(m);
+  const [ia0, ib0, aa, ab] = d.q.map(m), ia = abruecken(ia0, aa), ib = abruecken(ib0, ab);
   const mi = mix(ia, ib, .5), ma = mix(aa, ab, .5);
-  const tiefe = dist(mi, ma), schritt = d.steh ? 0.62 : STUFE;
+  const tiefe = dist(mi, ma), schritt = d.steh ? 0.74 : STUFE;
   const reihen = Math.max(3, Math.floor(tiefe / schritt));
   const l = Math.hypot(mi[0] - ma[0], mi[1] - ma[1]);
   const blick = [(mi[0] - ma[0]) / l, (mi[1] - ma[1]) / l]; // zur Eisfläche
-  const b = { name, ...d, ia, ib, aa, ab, mi, ma, reihen, schritt: tiefe / reihen, blick, seite: SEITE(name), plaetze: [], proReihe: [] };
+  const st = d.oben ? Math.min(d.st, (d.oben - d.h0) / (reihen - 1)) : d.st, zu = d.oben ? 2 * (d.oben - d.h0 - st * (reihen - 1)) / ((reihen - 1) * (reihen - 2)) : d.zu;
+  const b = { name, ...d, st, zu, ia, ib, aa, ab, mi, ma, reihen, schritt: tiefe / reihen, blick, seite: SEITE(name), plaetze: [], proReihe: [] };
   // je Seite 0,55 m Treppe frei
   for (let r = 0; r < reihen; r++) {
     const t = (r + .5) / reihen, A = mix(ia, aa, t), B = mix(ib, ab, t), w = dist(A, B) - 1.1;
-    const n = Math.max(0, Math.floor(w / (d.steh ? 0.5 : SITZ)));
+    const n = Math.max(0, Math.floor(w / (d.steh ? 0.4 : SITZ)));
     b.proReihe.push(n);
     // Sitzrichtung: senkrecht zur Reihe
     const rx = (B[0] - A[0]) / dist(A, B), rz = (B[1] - A[1]) / dist(A, B);

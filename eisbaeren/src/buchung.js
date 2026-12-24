@@ -14,9 +14,10 @@ const GRUPPEN = {
   unten: ['Unterrang', (b) => b.rang === 'unten' && !b.steh && b.pk !== 'premium'], premium: ['Premium an der Bank', (b) => b.pk === 'premium'],
 };
 const SUITE_PLAETZE = 4;
-const ORTE = { lounge: 'Lounge', bar: 'An der Bar', fenster: 'Am Fenster' };
+const ORTE = { lounge: 'Lounge', bar: 'An der Bar', fenster: 'Vom Balkon' }, BLICKE = { ufer: 'Vom Spreeufer', brunnen: 'Am Brunnen' };
+const SCHRIFTEN = [...[400, 500, 600].map((w) => `${w} 20px Barlow`), ...[600, 700, 800].map((w) => `${w} 20px "Barlow Condensed"`)]; // für die gezeichneten Tafeln in der Arena
 
-let arena = null, arenaFehler = false, spiel = null, sicht = { art: 'uebersicht' }, gruppe = null, letzter = null;
+let arena = null, arenaFehler = false, einstieg = 0, spiel = null, sicht = { art: 'uebersicht' }, gruppe = null, letzter = null;
 let korb = [], ende = 0, takt = 0, menge = 2, lauf = 0, schritt = 1, planBlock = null;
 let kontakt = { vor: '', nach: '', mail: '' }, zahlart = '';
 
@@ -25,7 +26,7 @@ const summe = () => korb.reduce((s, t) => s + zugabe(t), 0);
 const tickets = (n) => `${n} ${n === 1 ? 'Ticket' : 'Tickets'}`;
 const imKorb = (b, i) => korb.findIndex((t) => t.block === b && t.i === i);
 const platzText = (t) => {
-  if (t.pk === 'suite') return ['Executive Suite 334', 'Essen und Getränke laut Suite-Angebot des Vereins'];
+  if (t.pk === 'suite') return ['Executive Suite 334', 'Ledersessel und Fanschal. Essen und Getränke zahlst du vor Ort.'];
   const b = BLOECKE[t.block]; if (t.i == null) return [`Block ${t.block}`, b.steh ? 'Stehplatz, freie Platzwahl' : 'Gästeblock, freie Platzwahl'];
   const p = b.plaetze[t.i]; return [`Block ${t.block}, Reihe ${p.r}, Platz ${p.s}`, b.seite];
 };
@@ -76,7 +77,7 @@ function planSvg(art) {
 }
 
 /* ---------- Öffnen und Schließen ---------- */
-export function oeffne(id) {
+export function oeffne(id, ort) { // ort 'platz': gleich mit dem Uber Platz beginnen
   const heim = heimspiele(); const s = SPIELE.find((x) => x.id === id && x.heim);
   if (!s) { location.replace('#/tickets/' + heim[0].id); return; }
   if (!wurzel.firstChild) geruest();
@@ -84,23 +85,28 @@ export function oeffne(id) {
   wurzel.hidden = false; document.body.classList.add('bucht');
   const liste = heim.includes(s) ? heim : [s, ...heim];
   $('.spielwahl select').innerHTML = liste.map((x) => { const d = datum(x.zeit); return `<option value="${x.id}"${x.id === s.id ? ' selected' : ''}>${d.wt}, ${d.tag}. ${d.monat}, ${d.uhr} Uhr: ${esc(team(x.gegner).name)}</option>`; }).join('');
-  sicht = { art: 'uebersicht' }; gruppe = null; zeichne();
-  requestAnimationFrame(() => setTimeout(() => {
+  sicht = ort === 'platz' && !arenaFehler ? { art: 'platz', ort: 'ufer' } : { art: 'uebersicht' }; gruppe = null; zeichne();
+  requestAnimationFrame(() => setTimeout(async () => {
+    await Promise.all(SCHRIFTEN.map((f) => document.fonts.load(f, 'AÄß'))).catch(() => {}); if (wurzel.hidden || spiel !== s) return; const erstmals = !arena;
     if (!arena && !arenaFehler) {
       try { arena = erstelleArena($('canvas'), { ruhig, onHover: tipp, onBlock: zuBlock, onSitz: sitzKlick }); window.EBB = { arena }; } catch (e) { arenaFehler = true; }
     }
     $('.laedt').hidden = true;
-    if (arenaFehler) { wurzel.classList.add('ohne3d'); plan(); return; }
+    if (arenaFehler) { wurzel.classList.add('ohne3d'); sicht = { art: 'uebersicht' }; zeichne(); plan(); return; }
     if (neu) arena.setSpiel({ id: s.id, ...team(s.gegner), gegner: team(s.gegner).name });
-    arena.setFilter(null); arena.uebersicht({ dachAuf: false }); arena.start(); setTimeout(() => arena.dachAuf(), ruhig ? 0 : 900); cancelAnimationFrame(lauf); kegel();
+    arena.setFilter(null); clearTimeout(einstieg); cancelAnimationFrame(lauf); kegel();
+    const hinein = (warte) => { if (sicht.art !== 'uebersicht') return; arena.uebersicht({ dachAuf: false }); einstieg = setTimeout(() => arena.dachAuf(), warte); };
+    if (sicht.art === 'platz') { arena.platz('ufer', { sofort: true }); arena.start(); }
+    else if (erstmals && !ruhig) { arena.platz('ufer', { sofort: true }); arena.start(); einstieg = setTimeout(() => hinein(1500), 1700); } // Ankommen auf dem Uber Platz, dann hinein
+    else { arena.start(); hinein(ruhig ? 0 : 900); }
   }, 30));
 }
 export function schliesse() {
   if (wurzel.hidden) return; wurzel.querySelectorAll('dialog[open]').forEach((d) => d.close());
-  wurzel.hidden = true; document.body.classList.remove('bucht'); arena?.stop(); cancelAnimationFrame(lauf);
+  wurzel.hidden = true; document.body.classList.remove('bucht'); arena?.stop(); clearTimeout(einstieg); cancelAnimationFrame(lauf);
 }
 function kegel() { // Standort und Blickrichtung auf der Minikarte
-  lauf = requestAnimationFrame(kegel); const p = $('.mini .kegel'); if (!p) return; const an = sicht.art !== 'uebersicht'; const ich = $('.mini .ich');
+  lauf = requestAnimationFrame(kegel); const p = $('.mini .kegel'); if (!p) return; const an = sicht.art !== 'uebersicht' && sicht.art !== 'platz'; const ich = $('.mini .ich');
   if (!an) { p.setAttribute('d', ''); ich.setAttribute('hidden', ''); return; }
   const { x, z, w } = arena.blickrichtung(), k = 736 / 60, X = 1199 + x * k, Y = 724 + z * k, r = 420, o = .42;
   p.setAttribute('d', `M${X} ${Y}L${X + Math.cos(w - o) * r} ${Y + Math.sin(w - o) * r}A${r} ${r} 0 0 1 ${X + Math.cos(w + o) * r} ${Y + Math.sin(w + o) * r}Z`);
@@ -113,6 +119,7 @@ function zuBlock(n) {
   sicht = { art: 'block', n }; menge = Math.min(2, Math.max(1, MAX_TICKETS - korb.length)); if (letzter && letzter.block !== n) letzter = null; arena?.block(n); zeichne();
 }
 function zuSitz(n, i) { sicht = { art: 'sitz', n, i }; arena?.sitz(n, i); zeichne(); }
+function zuPlatz(ort = 'ufer') { sicht = { art: 'platz', ort }; gruppe = null; arena?.setFilter(null); arena?.platz(ort); zeichne(); }
 function zuSuite(ort = 'lounge') { sicht = { art: 'suite', ort }; arena?.suite(ort); zeichne(); }
 function zurueck() {
   if (sicht.art === 'sitz') return zuBlock(sicht.n);
@@ -139,7 +146,7 @@ let mT; function melde(t) { const m = $('.meldung'); m.textContent = t; m.classL
 /* ---------- Leisten ---------- */
 const stepper = (max) => `<span class="stepper"><button data-tu="minus" aria-label="Ein Ticket weniger"${menge <= 1 ? ' disabled' : ''}>−</button><b aria-live="polite">${menge}</b><button data-tu="plus" aria-label="Ein Ticket mehr"${menge >= max ? ' disabled' : ''}>+</button></span>`;
 const zurKasse = () => (korb.length ? `<button class="knopf rot" data-tu="kasse">Zur Kasse, ${euro(summe())}</button>` : '');
-const symbol = { steh: 'M3 17c4 0 4-10 9-10s5 10 9 10', unten: 'M4 9l3 7h10l3-7', oben: 'M2 6l4 6h12l4-6M6 17h12', premium: 'M5 18V8l4 4 3-7 3 7 4-4v10z', suite: 'M4 6h16v12H4zM12 6v12' };
+const symbol = { steh: 'M3 17c4 0 4-10 9-10s5 10 9 10', unten: 'M4 9l3 7h10l3-7', oben: 'M2 6l4 6h12l4-6M6 17h12', premium: 'M5 18V8l4 4 3-7 3 7 4-4v10z', suite: 'M4 6h16v12H4zM12 6v12', platz: 'M3 12c0-4 18-4 18 0M5 11v6M19 11v6M9 10v7M15 10v7M2 19h20' };
 function korbStand() { const k = $('.korbknopf'); k.hidden = !korb.length; k.innerHTML = `${tickets(korb.length)} <span class="rest" aria-hidden="true">${rest()}</span>`; }
 function zeichne() {
   if (!wurzel.firstChild) return;
@@ -147,7 +154,9 @@ function zeichne() {
   $('.tipp').hidden = true; korbStand(); wurzel.dataset.sicht = sicht.art;
   wurzel.querySelectorAll('.mini path[data-block]').forEach((p) => { const n = p.dataset.block; p.classList.toggle('an', n === sicht.n); p.classList.toggle('fern', !!gruppe && !GRUPPEN[gruppe][1](BLOECKE[n])); });
   if (sicht.art === 'uebersicht') {
-    l.innerHTML = `<div class="kategorien">${Object.entries(GRUPPEN).map(([k, [name, f]]) => { const ab = Math.min(...Object.values(BLOECKE).filter((b) => f(b) && !b.aus).map((b) => PK[b.pk].preis[0])); return `<button data-gruppe="${k}" aria-pressed="${gruppe === k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbol[k]}"/></svg><span>${name}<small>ab ${euro(ab)}</small></span></button>`; }).join('')}${spiel.suite ? `<button data-tu="suite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbol.suite}"/></svg><span>Executive Suite<small>${euro(PK.suite.preis[0])}</small></span></button>` : ''}</div>`;
+    l.innerHTML = `<div class="kategorien">${Object.entries(GRUPPEN).map(([k, [name, f]]) => { const ab = Math.min(...Object.values(BLOECKE).filter((b) => f(b) && !b.aus).map((b) => PK[b.pk].preis[0])); return `<button data-gruppe="${k}" aria-pressed="${gruppe === k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbol[k]}"/></svg><span>${name}<small>ab ${euro(ab)}</small></span></button>`; }).join('')}${spiel.suite ? `<button data-tu="suite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbol.suite}"/></svg><span>Executive Suite<small>${euro(PK.suite.preis[0])}</small></span></button>` : ''}${arenaFehler ? '' : `<button data-tu="uberplatz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbol.platz}"/></svg><span>Uber Platz<small>Blick von draußen</small></span></button>`}</div>`;
+  } else if (sicht.art === 'platz') {
+    l.innerHTML = `<div class="was"><b>Uber Platz</b><span>Früher Mercedes-Platz. Hier geht es zum Haupteingang.</span></div><div class="umschalter" role="group" aria-label="Standort auf dem Platz">${Object.entries(BLICKE).map(([k, n]) => `<button data-blick="${k}" aria-pressed="${sicht.ort === k}">${n}</button>`).join('')}</div><div class="tun"><button class="knopf gold" data-tu="zurueck">In die Arena</button>${zurKasse()}</div>`;
   } else if (sicht.art === 'block') {
     const b = BLOECKE[sicht.n], pr = PK[b.pk].preis[0], frei = mengeFrei(sicht.n);
     if (nurMenge(b)) {
@@ -178,13 +187,14 @@ function klick(e) {
   const k = e.target.closest('button'); if (!k) return; const d = k.dataset;
   if (d.gruppe) { gruppe = gruppe === d.gruppe ? null : d.gruppe; arena?.setFilter(gruppe ? Object.values(BLOECKE).filter(GRUPPEN[gruppe][1]).map((b) => b.name) : null); zeichne(); $(`[data-gruppe=${d.gruppe}]`).focus(); return; }
   if (d.pfeil) { const l = Object.values(REIHENFOLGE).find((r) => r.includes(sicht.n)); let i = l.indexOf(sicht.n); do i = (i + +d.pfeil + l.length) % l.length; while (BLOECKE[l[i]].aus); zuBlock(l[i]); $(`[data-pfeil="${d.pfeil}"]`)?.focus(); return; }
-  if (d.ort) { zuSuite(d.ort); return; }
+  if (d.ort) { zuSuite(d.ort); $(`[data-ort=${d.ort}]`)?.focus(); return; }
+  if (d.blick) { zuPlatz(d.blick); $(`[data-blick=${d.blick}]`)?.focus(); return; }
   if (d.sitz) { const y = k.closest('.sitzraster').scrollTop; sitzKlick(planBlock, +d.sitz); plan(); $('.sitzraster').scrollTop = y; $(`[data-sitz="${d.sitz}"]`)?.focus(); return; }
   if (d.entf) { korb.splice(+d.entf, 1); letzter = null; geaendert(); if (korb.length) kasse(); else $('#kasse').close(); return; }
   if (d.schritt) { schritt = +d.schritt; kasse(); return; }
   const imPlan = !!k.closest('#planblatt'), block = imPlan ? planBlock : sicht.n;
   ({
-    zurueck, plan: () => { planBlock = sicht.n || planBlock; plan(); }, beste, suite: () => { menge = 2; zuSuite(); }, kasse: () => { wurzel.querySelectorAll('dialog[open]').forEach((x) => x.close()); schritt = 1; kasse(); },
+    zurueck, plan: () => { planBlock = sicht.n || planBlock; plan(); }, beste, suite: () => { menge = 2; zuSuite(); }, uberplatz: () => zuPlatz(), kasse: () => { wurzel.querySelectorAll('dialog[open]').forEach((x) => x.close()); schritt = 1; kasse(); },
     zu: () => k.closest('dialog').close(), hiersitzen: () => zuSitz(letzter.block, letzter.i), weg: () => sitzKlick(letzter.block, letzter.i),
     platz: () => sitzKlick(sicht.n, sicht.i), hierstehen: () => { const b = BLOECKE[sicht.n], r = Math.ceil(b.reihen * .6), l = b.plaetze.map((p, i) => [p, i]).filter(([p]) => p.r === r); zuSitz(sicht.n, l[l.length >> 1][1]); },
     minus: () => { menge--; imPlan ? plan() : zeichne(); }, plus: () => { menge++; imPlan ? plan() : zeichne(); },

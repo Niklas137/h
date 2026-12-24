@@ -46,4 +46,5 @@ Lokal starten: `cd floorball && python3 -m http.server`. Steuerung nicht ohne R�
 
 `eisbaeren/`: Gestaltungskonzept einer Vereinsseite mit Ticketbuchung in der 3D-Arena, kein offizielles Angebot, kein echter
 Verkauf. Bau mit `cd eisbaeren && npm ci && npm run build`, Ergebnis ist die Einzeldatei `eisbaeren/dist/index.html`, Prüfung mit
-`npm test`. Quellen, Beispielwerte und offene Punkte in `eisbaeren/README.md`. Nicht ohne Freigabe veröffentlichen.
+`npm test`. Uber Arena und Uber Platz sind aus Geodaten und Fotos nachgebaut (`src/3d/`, `werkzeuge/geodaten.py`); was vermessen, belegt oder
+angenommen ist, steht samt Quellen und offenen Punkten in `eisbaeren/README.md`. Nicht ohne Freigabe veröffentlichen.
