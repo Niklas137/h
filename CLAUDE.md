@@ -41,3 +41,9 @@ Prüfbefunde in `kader-manager/UMSETZUNG_Pruefbericht_2026-10-08.md`. Lokal star
 Penalty-Modus. Auftrag in `floorball/CLAUDE-CODE-AUFTRAG.md`, Stand und offene Punkte in
 `floorball/PRUEFBERICHT_Match_2026-11-16.md`, automatische Prüfungen in `floorball/pruefung/`.
 Lokal starten: `cd floorball && python3 -m http.server`. Steuerung nicht ohne Rückfrage ändern.
+
+## Eisbären-Website (Konzept mit 3D-Platzwahl)
+
+`eisbaeren/`: Gestaltungskonzept einer Vereinsseite mit Ticketbuchung in der 3D-Arena, kein offizielles Angebot, kein echter
+Verkauf. Bau mit `cd eisbaeren && npm ci && npm run build`, Ergebnis ist die Einzeldatei `eisbaeren/dist/index.html`, Prüfung mit
+`npm test`. Quellen, Beispielwerte und offene Punkte in `eisbaeren/README.md`. Nicht ohne Freigabe veröffentlichen.

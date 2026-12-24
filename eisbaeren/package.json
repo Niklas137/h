@@ -1,0 +1,8 @@
+{
+  "name": "eisbaeren-konzept",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs", "start": "python3 -m http.server 8080 --directory dist", "test": "node pruefung/pruefen.mjs" },
+  "dependencies": { "@fontsource/barlow": "^5.2.0", "@fontsource/barlow-condensed": "^5.2.0", "qrcode-generator": "^2.0.4", "three": "0.170.0" },
+  "devDependencies": { "esbuild": "^0.27.0" }
+}
