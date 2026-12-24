@@ -93,9 +93,9 @@ vec3 hallenlicht(vec3 p, vec3 n){
   vec3 s=normalize(vec3(p.x*.45,23.,p.z*.35)-p); float r=length(p.xz*vec2(.8,1.)), vorn=max(dot(n,s),0.)*.85+.15;
   float traverse=smoothstep(16.,24.,p.y)*exp(-pow((p.y-24.)*.16,2.));
   eis*=mix(1.-.15*smoothstep(27.,46.,abs(p.x)),1.,uUeber); // Kurzseiten liegen etwas dunkler
-  float spiel=vorn*mix(1.05,.12,smoothstep(13.,24.,r))*(1.-.5*smoothstep(12.,24.,p.y))+.20*traverse, frei=vorn*mix(1.05,.95,smoothstep(15.,50.,r))+.55*traverse;
-  spiel+=pow(max(n.y,0.),1.5)*.40*smoothstep(12.,22.,r)*(1.-.75*smoothstep(28.,44.,r))*(1.-.8*smoothstep(7.,15.,p.y)); // Streulicht der Traversen von oben: Haare, Schultern, Stufen
-  float band=exp(-pow((p.y-10.6)*.42,2.))*smoothstep(24.,40.,r)*.16;
+  float spiel=vorn*mix(1.05,.40,smoothstep(13.,24.,r))*(1.-.50*smoothstep(28.,46.,r))*(1.-.70*smoothstep(10.5,15.,p.y))+.20*traverse, frei=vorn*mix(1.05,.95,smoothstep(15.,50.,r))+.55*traverse;
+  spiel+=pow(max(n.y,0.),1.5)*.62*smoothstep(12.,22.,r)*(1.-.75*smoothstep(28.,44.,r))*(1.-.8*smoothstep(7.,15.,p.y)); // Streulicht der Traversen von oben: Haare, Schultern, Stufen
+  float band=exp(-pow((p.y-11.1)*.42,2.))*smoothstep(24.,40.,r)*.16;
   return (vec3(.90,.96,1.06)*eis+vec3(1.,.965,.90)*mix(spiel,frei,uUeber)*.62+vec3(.55,.62,.95)*band+vec3(.046,.060,.084)*mix(.55,3.2,uUeber)+vec3(.018,.048,.075)*smoothstep(13.,19.,p.y)*(1.-uUeber))*uHalle;
 }`;
 /** Eigenes Material für alles Feste in der Halle: Eckfarben, optional Karte und Leuchten */

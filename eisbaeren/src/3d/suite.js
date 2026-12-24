@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { zufall } from '../arena-plan.js';
 import { SCHRIFT, SCHRIFT2, Sammler, leinwand, dazu } from './grund.js';
 
-export const SUITE = { x: 7.61, y: 11.05, z: 41.2, halb: 2.58 }; // Mitte der Achse, Fußboden der vorderen Balkonreihe
+export const SUITE = { x: 6.3, y: 11.5, z: 40.3, halb: 2.58 }; // Mitte der Achse, Fußboden der vorderen Balkonreihe
 const HB = 2.58, VORN = -1.7, HINTEN = 4, B = .3, DECKE = 3; // halbe Breite, Glasfront, Rückwand, Fußboden, Decke (örtlich)
 const FARBE = 0, PARKETT = 1, HOLZ = 2, STEIN = 3, LEDER = 4, TEPPICH = 5, FLIESE = 6, METALL = 7, MILCH = 8, LAMPE = 9;
 
@@ -144,7 +144,7 @@ export function baueSuite(u) {
   const tisch = (x, y, z) => { st(HOLZ, '#8a5834', 1, 0); zyl(x, y + .62, z, .13, .13, .025, 26); st(METALL, '#9ea2a7'); zyl(x, y + .3, z, .018, .018, .62, 10); zyl(x, y + .008, z, .1, .1, .014, 18); };
   for (const [z, y] of [[-3.42, 0], [-2.42, B]]) { for (const x of [-2.2, -1.46, -.37, .37, 1.46, 2.2]) sessel(x, y, z); for (const x of [-.915, .915]) tisch(x, y, z); }
   // Seitenwände und Decke des Balkons, von vorn gesehen
-  for (const k of [-1, 1]) st(FARBE, '#8d9096').quader(k * HB - .03, 0, -4.0, k * HB + .03, DECKE + .1, VORN, { ao: .7 }); st(FARBE, '#4a4d54').quader(-HB, DECKE, -4.05, HB, DECKE + .05, VORN); st(LAMPE, '#ffd9a2', 1.6); for (const x of [-1.7, 0, 1.7]) s.quader(x - .05, DECKE - .012, -2.6, x + .05, DECKE, -2.5);
+  for (const k of [-1, 1]) st(FARBE, '#8d9096').quader(k * HB - .03, 0, -4.0, k * HB + .03, DECKE + .1, VORN, { ao: .7 }); st(FARBE, '#4a4d54').quader(-HB, DECKE, -2.9, HB, DECKE + .05, VORN); st(LAMPE, '#ffd9a2', 1.6); for (const x of [-1.7, 0, 1.7]) s.quader(x - .05, DECKE - .012, -2.6, x + .05, DECKE, -2.5);
   // Außenhaut der Suite, damit nichts von der Halle hereinragt
   st(FARBE, '#1b1d21').quader(-HB - .05, -.02, HINTEN + .02, HB + .05, DECKE + .1, HINTEN + .07).quader(-HB - .05, DECKE + .02, VORN, HB + .05, DECKE + .06, HINTEN + .05);
 

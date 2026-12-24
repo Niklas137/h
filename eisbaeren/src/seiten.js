@@ -1,4 +1,5 @@
 import { SPIELE, TABELLE, KADER, NEWS, team, datum, STAND, PK, euro } from './daten.js';
+import { planSvg } from './plan.js';
 import { BILDER, NACHWEIS } from './bilder.js';
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,6 +76,10 @@ export const arenaSeite = () => { const s = heimspiele()[0]; return `<section cl
     <div><h2>Barrierefrei</h2><p>Rollstuhlplätze bucht der Verein persönlich: <a href="tel:+493097184040">030 97 18 40 40</a>.</p><p>Eine eingetragene Begleitperson kann ein ermäßigtes Ticket kaufen.</p></div>
     <div><h2>Gästefans</h2><p>Euer Block ist die 412 im Oberrang, mit freier Platzwahl.</p></div>
   </div></section>
+  <section class="breit abstand"><h2>Sitzplan beim Eishockey</h2><div class="zwei sitzplan"><div class="plan">${planSvg('bild')}</div>
+    <div><dl class="zahlen">${[['Sitzplätze', '12.400'], ['Stehplätze', '1.800'], ['Eisfläche', '60 × 30 m'], ['Videowürfel', '8 Seiten, rund 27 t'], ['LED-Band rundum', '298 m'], ['Halle außen', '160 × 130 × 35 m']].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
+    <p>Jeder Punkt ist ein Platz. In der 3D-Arena kannst du dich vor dem Kauf auf jeden freien Platz setzen und den Blick aufs Eis prüfen.</p><p><a class="knopf rot" href="#/tickets/${s.id}">Plätze ansehen</a></p>
+    <p class="klein">Quellen: <a href="https://www.uber-arena.de/die-arena/daten-fakten">Daten und Fakten der Arena</a>, LED-Band laut <a href="https://trisonworld.com/de/projekte/uber-arena">Trison</a>.</p></div></div></section>
   <section class="arenateaser"><a href="#/tickets/${s.id}/platz" aria-label="Uber Platz in 3D ansehen">${bild('platz3d', '3D-Modell: Uber Platz am Abend mit Medientürmen, Wasserspielen und der beleuchteten Uber Arena')}
     <div class="breit"><h2>Der Uber Platz vor der Tür</h2><p>Bis 2024 hieß er Mercedes-Platz. Über das Pflaster mit den Wasserspielen geht es zum Haupteingang, vorbei an Kino, Restaurants und der Uber Eats Music Hall.</p><span class="knopf hellknopf">Platz in 3D ansehen</span></div></a></section>
   <section class="breit abstand seite">

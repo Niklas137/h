@@ -1,10 +1,13 @@
 // 3D-Arena: Uber Platz -> Übersicht -> Block -> Blick vom Platz -> Suite. Ohne Netzwerkzugriffe.
 import * as THREE from 'three';
-import { BLOECKE, belegung, hoehe, zufall } from './arena-plan.js';
+import { BLOECKE, belegung, zufall } from './arena-plan.js';
 import { TEX } from './bilder.js';
 import { V, C, klemm, rauschen } from './3d/grund.js';
 import { baueEis } from './3d/eis.js';
-import { baueTribuenen, baueRing, baueWuerfel, baueDach, baueFahnen, blockNr, EXTRA, MOTIV } from './3d/innen.js';
+import { baueTribuenen, blockNr, EXTRA } from './3d/tribuene.js';
+import { baueRing, baueFahnen, MOTIV } from './3d/innen.js';
+import { baueWuerfel } from './3d/wuerfel.js';
+import { baueDach } from './3d/dach.js';
 import { leseFiguren, publikum, person, sitzreihen } from './3d/publikum.js';
 import { baueAussen, BRUNNEN } from './3d/aussen.js';
 import { baueSuite, SUITE } from './3d/suite.js';
@@ -27,19 +30,19 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
   const rausch = rauschen(), u = { uHalle: { value: 1 }, uDunst: { value: 0 }, uUeber: { value: 0 }, uRausch: { value: rausch }, uStand: { value: standT } };
 
   /* ---------- Szene ---------- */
-  const halle = new THREE.Group(), eis = baueEis(u, { gross: hoch || mittel }), trib = baueTribuenen(u), ring = baueRing(u), wuerfel = baueWuerfel(u), dach = baueDach(u), fahnen = baueFahnen(u); halle.add(eis.gruppe, trib.netz, ring.gruppe, wuerfel.gruppe, fahnen.gruppe); scene.add(halle, dach.gruppe, ring.oben);
+  const halle = new THREE.Group(), eis = baueEis(u, { gross: hoch || mittel }), trib = baueTribuenen(u), ring = baueRing(u), wuerfel = baueWuerfel(u), dach = baueDach(u), fahnen = baueFahnen(u); halle.add(eis.gruppe, trib.gruppe, ring.gruppe, wuerfel.gruppe, fahnen.gruppe); dach.gruppe.add(wuerfel.ketten); scene.add(halle, dach.gruppe, ring.oben);
   if (eisSpiegel) { eis.eis.material.uniforms.uSpiegel.value = eisSpiegel.textur; eis.eis.material.uniforms.uSpiegelM.value = eisSpiegel.matrix; }
   const F = leseFiguren(TEX.figuren), leute = publikum(renderer, u, F, { gross: hoch || mittel }); halle.add(leute.gruppe);
   const suite = baueSuite(u); suite.position.set(SUITE.x, SUITE.y, SUITE.z); suite.visible = false; scene.add(suite);
   const aussen = baueAussen(u, { renderer, hoch, mittel, atlas: leute.atlas, spiegel: eisSpiegel }); scene.add(aussen.gruppe);
-  const scheineAlle = [...ring.scheine, ...dach.scheine, ...aussen.scheine];
+  const scheineAlle = [...trib.scheine, ...ring.scheine, ...dach.scheine, ...aussen.scheine];
 
   /* Sitze: Zustand 0 aus, 1 besetzt, 2 frei, 3 frei im gewählten Block, 4 Maus darüber, 5 gewählt */
   const RUECK = .13, sitze = [], ab = {}; for (const b of BL) { ab[b.name] = sitze.length; for (const p of b.plaetze) sitze.push({ x: p.x - p.dx * RUECK, y: p.y, z: p.z - p.dz * RUECK, w: Math.atan2(p.dx, p.dz), st: 0, b: blockNr[b.name], n: b.name }); } const eigene = sitze.length;
   for (const s of ring.sitze) sitze.push({ ...s, st: 0, b: EXTRA, extra: 1 }); const reihen = sitzreihen(u, sitze.length); halle.add(reihen.gruppe); reihen.setze(sitze);
 
   let spiel = { id: 'x', gegner: 'Gast', kurz: 'GST', farbe: '#223366' }, modus = 'uebersicht', aktiv = null, sitzIdx = -1, hoverB = null, hoverS = -1, filter = null; const auswahl = new Set(), frei = {};
-  const sitzStand = (n, i) => { if (!frei[n][i]) return BLOECKE[n].steh ? 0 : 1; if (auswahl.has(n + ':' + i)) return 5; if (n === aktiv && i === hoverS) return 4; return n === aktiv && modus === 'block' ? 3 : BLOECKE[n].steh ? 0 : 2; };
+  const sitzStand = (n, i) => { if (BLOECKE[n].rang === 'kurve') return 0; if (!frei[n][i]) return 1; if (auswahl.has(n + ':' + i)) return 5; if (n === aktiv && i === hoverS) return 4; return n === aktiv && modus === 'block' ? 3 : 2; }; // Stehtribüne ohne Sitze
   function faerben(n) { const b = BLOECKE[n], o = ab[n]; for (let i = 0; i < b.plaetze.length; i++) { const s = sitze[o + i], v = sitzStand(n, i); if (s.st !== v) { s.st = v; reihen.farbe(o + i); } } reihen.fertig(); }
   function fuellen() {
     const liste = []; for (const b of BL) { const f = (frei[b.name] = belegung(spiel.id, b.name)), r = zufall('p' + spiel.id + b.name), o = ab[b.name], fan = !!b.steh; b.plaetze.forEach((p, i) => { const q = person(r, { steht: b.steh, fan, gast: b.gast && spiel.farbe }), s = sitze[o + i]; const wo = r(); liste.push({ x: s.x + (b.steh ? (r() - .5) * .16 : 0), y: s.y, z: s.z + (b.steh ? (r() - .5) * .16 : 0), w: s.w + (r() - .5) * .34, b: s.b, p: q, n: b.name, i, f: f[i] ? (wo < .94 ? 1 : 2) : 0 }); }); }
@@ -56,10 +59,10 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
   const zustand = { pos: V(0, 0, 0), ziel: V(0, 0, 0), fov: 42 }; let flug = null;
   const orbit = { a: 2.25, h: .82, d: 1.14, az: 2.25, hz: .82, dz: 1.14 }, blick = { yaw: 0, pitch: 0, yz: 0, pz: 0 }, schwenk = { x: 0, y: 0, z: 1, xz: 0, yz: 0, zz: 1 };
   const hochkant = () => cam.aspect < 1;
-  const mitteB = (b) => V((b.mi[0] + b.ma[0]) / 2, (b.h0 + hoehe(b, b.reihen - 1)) / 2 + .6, (b.mi[1] + b.ma[1]) / 2);
+  const mitteB = (b) => V((b.mi[0] + b.ma[0]) / 2, (b.h0 + b.h1) / 2 + .6, (b.mi[1] + b.ma[1]) / 2);
   function orbitPose() { const r = (cam.aspect < 1 ? 172 / Math.pow(cam.aspect, .62) : 158 / Math.min(1.25, Math.pow(cam.aspect, .35))) * orbit.d, c = Math.cos(orbit.h), y = Math.sin(orbit.h); return { pos: V(Math.sin(orbit.a) * c * r + MX, y * r, Math.cos(orbit.a) * c * r), ziel: V(MX, hochkant() ? 2 : -2, 0), fov: 42 }; }
   function blockPose() {
-    const b = BLOECKE[aktiv], f = 40 * Math.PI / 180, breite = Math.max(Math.hypot(b.aa[0] - b.ab[0], b.aa[1] - b.ab[1]), 7) + 2.4, hoeheB = Math.hypot(Math.hypot(b.mi[0] - b.ma[0], b.mi[1] - b.ma[1]), hoehe(b, b.reihen - 1) - b.h0) + 2.2;
+    const b = BLOECKE[aktiv], f = 40 * Math.PI / 180, breite = Math.max(b.breite, 7) + 2.4, hoeheB = Math.hypot(Math.hypot(b.mi[0] - b.ma[0], b.mi[1] - b.ma[1]), b.h1 - b.h0) + 2.2;
     const d = Math.max(breite / 2 / Math.tan(f / 2) / cam.aspect, hoeheB * .5 / Math.tan(f / 2)) * 1.12 * schwenk.z, nx = b.blick[0], nz = b.blick[1], ne = .62;
     const ziel = mitteB(b); ziel.x += -nz * schwenk.x; ziel.z += nx * schwenk.x; ziel.y += schwenk.y - (hochkant() ? 1.2 : .9);
     return { pos: V(ziel.x + nx * Math.cos(ne) * d, ziel.y + Math.sin(ne) * d, ziel.z + nz * Math.cos(ne) * d), ziel, fov: 40 };
@@ -79,15 +82,15 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
     blick.yaw = blick.pitch = blick.yz = blick.pz = 0; Object.assign(schwenk, { x: 0, y: 0, z: 1, xz: 0, yz: 0, zz: 1 }); const z = pose(); if (ruhig) { flug = null; return; }
     const w = zustand.pos.distanceTo(z.pos); flug = { von: { pos: zustand.pos.clone(), ziel: zustand.ziel.clone(), fov: zustand.fov }, t: 0, dauer: w < 4 ? .7 : dauer, hub: hub ?? Math.min(6, w * .07) };
   }
-  let dachZiel = 0, dachO = 0; const innen = ([x, y, z]) => y < 24 && Math.abs(x) < 70 && Math.abs(z) < 52; // Dach: 0 geschlossen, 1 offen
-  function sichtbar() { const y = cam.position.y, drin = modus === 'sitz' || modus === 'suite' || (modus === 'foto' && innen(foto.pos)), draussen = modus === 'platz' || (modus === 'foto' && !drin) || modus === 'uebersicht' || (!!flug && y > 25); aussen.gruppe.visible = draussen; halle.visible = drin || dachO > .01 || (!draussen); dach.gruppe.visible = ring.oben.visible = drin && (!flug || y < 16.5); u.uUeber.value = dach.gruppe.visible ? 0 : 1; wuerfel.gruppe.visible = modus !== 'block'; eis.netz.visible = dach.gruppe.visible; suite.visible = modus === 'suite'; ring.rueckwand.visible = !suite.visible; u.uDunst.value = drin ? .0021 : 0; }
+  let dachZiel = 0, dachO = 0; const innen = ([x, y, z]) => y < 27 && Math.abs(x) < 70 && Math.abs(z) < 52; // Dach: 0 geschlossen, 1 offen
+  function sichtbar() { const y = cam.position.y, drin = modus === 'sitz' || modus === 'suite' || (modus === 'foto' && innen(foto.pos)), draussen = modus === 'platz' || (modus === 'foto' && !drin) || modus === 'uebersicht' || (!!flug && y > 25); aussen.gruppe.visible = draussen; halle.visible = drin || dachO > .01 || (!draussen); dach.gruppe.visible = ring.oben.visible = drin && (!flug || y < 23); u.uUeber.value = dach.gruppe.visible ? 0 : 1; wuerfel.gruppe.visible = modus !== 'block'; eis.netz.visible = dach.gruppe.visible; suite.visible = modus === 'suite'; ring.rueckwand.visible = !suite.visible; u.uDunst.value = drin ? .0021 : 0; }
   const leer = (p) => p.f > 0; // freie Plätze: in Übersicht und Block leer, beim Blick vom Platz wie am Spieltag besetzt
   function zeige(neu) {
     modus = neu; hoverS = -1; reihen.frei.value = modus === 'uebersicht' || modus === 'block' ? 1 : 0; canvas.style.cursor = 'grab'; dachZiel = modus === 'platz' ? 0 : modus === 'uebersicht' ? dachZiel : 1; licht();
     // nahe Sitze und Personen fein zeichnen
     if (modus === 'sitz') { const z = pose().pos, eigen = BLOECKE[aktiv].plaetze[sitzIdx], t = sitze[ab[aktiv] + sitzIdx]; leute.naehe(z, hoch ? 12 : 8, (p) => p.f === 2 || (p.n === aktiv && (p.i === sitzIdx || auswahl.has(p.n + ':' + p.i) || Math.hypot(p.x - eigen.x, p.z - eigen.z) < (BLOECKE[aktiv].plaetze[p.i]?.r === eigen.r ? 1.15 : .34)))); reihen.verteile((s) => Math.hypot(s.x - z.x, s.z - z.z) < 13, (s) => s === t); }
     else if (modus === 'block') { const n = blockNr[aktiv]; leute.naehe(null, 0, leer); reihen.verteile((s) => s.b === n && s.st > 0); }
-    else if (modus === 'suite') { leute.naehe(suite.position, 9, (p) => p.f === 2 || (p.n === null && Math.abs(p.x - SUITE.x) < SUITE.halb + .1 && p.z > 36.5)); reihen.verteile((s) => Math.hypot(s.x - SUITE.x, s.z - SUITE.z) < 12, (s) => s.extra && Math.abs(s.x - SUITE.x) < SUITE.halb + .1 && s.z > 36.5); }
+    else if (modus === 'suite') { leute.naehe(suite.position, 9, (p) => p.f === 2 || (p.n === null && Math.abs(p.x - SUITE.x) < SUITE.halb + .1 && p.z > 35.7)); reihen.verteile((s) => Math.hypot(s.x - SUITE.x, s.z - SUITE.z) < 12, (s) => s.extra && Math.abs(s.x - SUITE.x) < SUITE.halb + .1 && s.z > 35.7); }
     else if (modus === 'foto') { const z = pose().pos; leute.naehe(z, 12, (p) => p.f === 2 || p.y > 8.1 && p.n === null && Math.hypot(p.x - z.x, p.z - z.z) < 2.5); reihen.verteile((s) => Math.hypot(s.x - z.x, s.z - z.z) < 13); }
     else { leute.naehe(null, 0, leer); reihen.verteile(); }
     if (aktiv) faerben(aktiv);
@@ -132,7 +135,7 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
     cam.position.copy(zustand.pos); cam.lookAt(zustand.ziel); cam.fov = zustand.fov; cam.near = klemm((zustand.pos.y - 34) * .5, modus === 'platz' && zustand.pos.y < 20 ? .3 : .08, modus === 'platz' ? 4 : 30); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); // weit weg: größere Nahgrenze, sonst flimmert das Eis
     dachO += (dachZiel - dachO) * (ruhig ? 1 : 1 - Math.exp(-dt * 2.6)); if (Math.abs(dachO - dachZiel) < .002) dachO = dachZiel; aussen.auf(dachO, uhr); sichtbar();
     if (!ruhig) { eis.zeit.value = fahnen.zeit.value = aussen.zeit.value = uhr; ring.versatz.value.x = uhr * .006; wuerfel.vr.value.x = uhr * .02; }
-    ring.versatz.value.y = wuerfel.vr.value.y = MOTIV(1 + Math.floor(uhr / 11));
+    ring.versatz.value.y = wuerfel.vr.value.y = MOTIV(Math.floor(uhr / 11));
     renderer.info.reset(); const nass = eisSpiegel && aussen.gruppe.visible && dachO < .12 && cam.position.y < 70, spiegeln = eisSpiegel && !nass && cam.position.y < 40 && halle.visible; eis.eis.material.uniforms.uSpiegelK.value = spiegeln ? 1 : 0; aussen.brunnen.uSpK.value = nass ? 1 - dachO / .12 : 0; if (spiegeln) eisSpiegel.zeichne(scene, cam, 0); else if (nass) { const h = halle.visible; halle.visible = false; eisSpiegel.zeichne(scene, cam, BRUNNEN.y); halle.visible = h; }
     kette.zeichne(scene, cam, ruhig ? 0 : uhr);
   }
@@ -160,6 +163,7 @@ export function erstelleArena(canvas, { onHover = () => {}, onBlock = () => {}, 
     foto(pos, ziel, fov, offen = 0) { foto = { pos, ziel, fov }; zeige('foto'); dachZiel = offen; schritt(0); },
     get modus() { return modus; }, get flug() { return !!flug; }, orbit,
     projiziere(n, i) { const p = BLOECKE[n].plaetze[i]; return imBild(V(p.x, p.y + .55, p.z)); }, projiziereBlock(n) { return imBild(mitteB(BLOECKE[n])); },
+    zaehle() { const steh = BL.filter((b) => b.rang === 'kurve').reduce((s, b) => s + b.plaetze.length, 0), gesamt = eigene + Object.values(ring.zahl).reduce((s, n) => s + n); return { sitz: gesamt - steh, steh, gesamt }; }, // Plätze, die im Modell wirklich stehen, samt Barhockern der Suiten
     info: () => ({ ...renderer.info.render, karte }), teile: window.EBB_GUETE ? { THREE, scene, cam, renderer, u, leute, reihen, halle, dach, aussen, ring, wuerfel, eis, kette, suite } : null,
   };
 }

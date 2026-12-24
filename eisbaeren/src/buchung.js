@@ -1,6 +1,7 @@
 // Ticketbuchung: 3D-Arena, Sitzplan als Alternative, Warenkorb und Kasse. Alles simuliert, es wird nichts gesendet.
 import qrcode from 'qrcode-generator';
-import { BLOECKE, REIHENFOLGE, PLANPX, belegung, freiAnzahl, bestePlaetze } from './arena-plan.js';
+import { BLOECKE, REIHENFOLGE, KAPAZITAET, belegung, freiAnzahl, bestePlaetze } from './arena-plan.js';
+import { planSvg, planFrei, planX, planY, sitzbild } from './plan.js';
 import { PK, TARIFE, MAX_TICKETS, HALTEZEIT_MIN, SPIELE, team, datum, euro } from './daten.js';
 import { erstelleArena } from './arena3d.js';
 import { esc, heimspiele } from './seiten.js';
@@ -8,6 +9,7 @@ import { esc, heimspiele } from './seiten.js';
 const wurzel = document.getElementById('buchung');
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, e = wurzel) => e.querySelector(s);
+const zahl = (n) => n.toLocaleString('de-DE');
 const nurMenge = (b) => b.steh || b.gast; // Stehplatz und Gästeblock: freie Platzwahl
 const GRUPPEN = {
   steh: ['Fankurve, stehen', (b) => b.steh], oben: ['Oberrang', (b) => b.rang === 'oben' && !b.aus],
@@ -68,13 +70,6 @@ function geruest() {
   wurzel.addEventListener('keydown', (e) => { const p = e.target.closest('path[data-block]'); if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !wurzel.hidden && !$('dialog[open]') && sicht.art !== 'uebersicht') zurueck(); });
 }
-function planSvg(art) {
-  const eis = '<rect x="831" y="540" width="736" height="368" rx="104" class="eis"/>';
-  return `<svg viewBox="340 120 1510 1208" ${art === 'mini' ? 'aria-hidden="true"' : 'role="group" aria-label="Blockplan der Uber Arena"'}>${eis}${Object.entries(PLANPX).map(([n, q]) => {
-    const b = BLOECKE[n]; const [a, c, d, f] = q; const mx = q.reduce((s, p) => s + p[0], 0) / 4, my = q.reduce((s, p) => s + p[1], 0) / 4;
-    return `<path data-block="${n}" d="M${a}L${c}L${f}L${d}Z" style="--k:${PK[b.pk].farbe}"${art === 'mini' ? '' : ` ${b.aus ? 'aria-disabled="true"' : 'tabindex="0"'} role="button" aria-label="Block ${n}, ${b.seite}"`}/>${art === 'mini' ? '' : `<text x="${mx}" y="${my + 9}">${n}</text>`}`;
-  }).join('')}${art === 'mini' ? '<path class="kegel" d=""/><circle class="ich" r="20" hidden/>' : ''}</svg>`;
-}
 
 /* ---------- Öffnen und Schließen ---------- */
 export function oeffne(id, ort) { // ort 'platz': gleich mit dem Uber Platz beginnen
@@ -108,7 +103,7 @@ export function schliesse() {
 function kegel() { // Standort und Blickrichtung auf der Minikarte
   lauf = requestAnimationFrame(kegel); const p = $('.mini .kegel'); if (!p) return; const an = sicht.art !== 'uebersicht' && sicht.art !== 'platz'; const ich = $('.mini .ich');
   if (!an) { p.setAttribute('d', ''); ich.setAttribute('hidden', ''); return; }
-  const { x, z, w } = arena.blickrichtung(), k = 736 / 60, X = 1199 + x * k, Y = 724 + z * k, r = 420, o = .42;
+  const { x, z, w } = arena.blickrichtung(), X = planX(x), Y = planY(z), r = 420, o = .42;
   p.setAttribute('d', `M${X} ${Y}L${X + Math.cos(w - o) * r} ${Y + Math.sin(w - o) * r}A${r} ${r} 0 0 1 ${X + Math.cos(w + o) * r} ${Y + Math.sin(w + o) * r}Z`);
   ich.removeAttribute('hidden'); ich.setAttribute('cx', X); ich.setAttribute('cy', Y);
 }
@@ -189,14 +184,14 @@ function klick(e) {
   if (d.pfeil) { const l = Object.values(REIHENFOLGE).find((r) => r.includes(sicht.n)); let i = l.indexOf(sicht.n); do i = (i + +d.pfeil + l.length) % l.length; while (BLOECKE[l[i]].aus); zuBlock(l[i]); $(`[data-pfeil="${d.pfeil}"]`)?.focus(); return; }
   if (d.ort) { zuSuite(d.ort); $(`[data-ort=${d.ort}]`)?.focus(); return; }
   if (d.blick) { zuPlatz(d.blick); $(`[data-blick=${d.blick}]`)?.focus(); return; }
-  if (d.sitz) { const y = k.closest('.sitzraster').scrollTop; sitzKlick(planBlock, +d.sitz); plan(); $('.sitzraster').scrollTop = y; $(`[data-sitz="${d.sitz}"]`)?.focus(); return; }
+  if (d.sitz) { const r = k.closest('.sitzraster'), y = r.scrollTop, x = r.scrollLeft; sitzKlick(planBlock, +d.sitz); plan(); const n = $('.sitzraster'); n.scrollTop = y; n.scrollLeft = x; $(`[data-sitz="${d.sitz}"]`)?.focus({ preventScroll: true }); return; }
   if (d.entf) { korb.splice(+d.entf, 1); letzter = null; geaendert(); if (korb.length) kasse(); else $('#kasse').close(); return; }
   if (d.schritt) { schritt = +d.schritt; kasse(); return; }
   const imPlan = !!k.closest('#planblatt'), block = imPlan ? planBlock : sicht.n;
   ({
     zurueck, plan: () => { planBlock = sicht.n || planBlock; plan(); }, beste, suite: () => { menge = 2; zuSuite(); }, uberplatz: () => zuPlatz(), kasse: () => { wurzel.querySelectorAll('dialog[open]').forEach((x) => x.close()); schritt = 1; kasse(); },
     zu: () => k.closest('dialog').close(), hiersitzen: () => zuSitz(letzter.block, letzter.i), weg: () => sitzKlick(letzter.block, letzter.i),
-    platz: () => sitzKlick(sicht.n, sicht.i), hierstehen: () => { const b = BLOECKE[sicht.n], r = Math.ceil(b.reihen * .6), l = b.plaetze.map((p, i) => [p, i]).filter(([p]) => p.r === r); zuSitz(sicht.n, l[l.length >> 1][1]); },
+    platz: () => sitzKlick(sicht.n, sicht.i), hierstehen: () => { const b = BLOECKE[sicht.n], r = b.erste - 1 + Math.ceil(b.reihen * .6), l = b.plaetze.map((p, i) => [p, i]).filter(([p]) => p.r === r); zuSitz(sicht.n, l[l.length >> 1][1]); },
     minus: () => { menge--; imPlan ? plan() : zeichne(); }, plus: () => { menge++; imPlan ? plan() : zeichne(); },
     mengedazu: () => { if (dazu(Array.from({ length: menge }, () => ({ block, pk: BLOECKE[block].pk, tarif: 0 })))) melde(`${tickets(menge)} für Block ${block} im Warenkorb.`); menge = 1; geaendert(); if (imPlan) plan(); },
     suitedazu: () => { dazu(Array.from({ length: menge }, () => ({ pk: 'suite', tarif: 0 }))); menge = 1; geaendert(); },
@@ -210,18 +205,18 @@ const zeigeBlatt = (d) => { if (!d.open) d.showModal(); arena?.stop(); }; // 3D 
 
 /* ---------- Sitzplan als 2D-Alternative ---------- */
 function plan() {
-  const d = $('#planblatt'); let det = '<h3 tabindex="-1">Block wählen</h3><p>Tippe im Plan auf einen Block. Danach siehst du alle Reihen und freien Plätze.</p>';
+  const d = $('#planblatt'); let det = `<h3 tabindex="-1">Block wählen</h3><p>Tippe im Plan auf einen Block. Danach siehst du alle Reihen und Plätze.</p><p>Jeder Punkt ist ein Platz, weiß heißt frei. Beim Eishockey sind es ${zahl(KAPAZITAET.gesamt)}: ${zahl(KAPAZITAET.sitz)} Sitzplätze und ${zahl(KAPAZITAET.steh)} Stehplätze. ${zahl(KAPAZITAET.weitere)} Sitze davon gehören zu Suiten, Logen und Presse und stehen nicht im Plan.</p>`;
   if (planBlock) {
     const b = BLOECKE[planBlock], frei = belegung(spiel.id, planBlock);
     det = `<h3 tabindex="-1">Block ${planBlock}</h3><p>${b.seite}. ${mengeFrei(planBlock)} frei, je ${euro(PK[b.pk].preis[0])}.</p>`;
     if (nurMenge(b)) { const max = Math.min(MAX_TICKETS - korb.length, mengeFrei(planBlock)); det += `<p>Freie Platzwahl${b.steh ? ', Stehplatz' : ''}.</p>${max > 0 ? `<div class="tun">${stepper(max)}<button class="knopf gold" data-tu="mengedazu">${tickets(menge)} nehmen</button></div>` : ''}`; } else {
-      const reihen = Map.groupBy ? Map.groupBy(b.plaetze.map((p, i) => ({ ...p, i })), (p) => p.r) : b.plaetze.reduce((m, p, i) => m.set(p.r, [...(m.get(p.r) || []), { ...p, i }]), new Map());
-      det += `<div class="sitzraster" tabindex="0" aria-label="Plätze in Block ${planBlock}"><p class="eisrichtung">Eis</p>${[...reihen].map(([r, l]) => `<div class="sitzreihe"><span>${r}</span>${l.map((p) => (frei[p.i] ? `<button data-sitz="${p.i}" aria-pressed="${imKorb(planBlock, p.i) >= 0}" aria-label="Reihe ${r}, Platz ${p.s}">${p.s}</button>` : '<i></i>')).join('')}</div>`).join('')}</div>`;
+      if (b.letzte === 24) det += `<p>Reihe 24 ist für Rollstühle und Begleitung. Diese Plätze bucht der Verein persönlich: <a href="tel:+493097184040">030 97 18 40 40</a>.</p>`;
+      det += `<div class="sitzraster" tabindex="0" aria-label="Plätze in Block ${planBlock}"><p class="eisrichtung">Eis</p>${sitzbild(planBlock, frei, (i) => imKorb(planBlock, i) >= 0)}</div>`;
     }
   }
-  const svg = d.querySelector('.plan'); if (!svg) d.innerHTML = `${blattkopf('Sitzplan')}<div class="planraster"><div class="plan">${planSvg('gross')}<ul class="legende">${Object.entries(PK).filter(([k]) => k !== 'suite').map(([, p]) => `<li style="--k:${p.farbe}">${p.name}, ${euro(p.preis[0])}</li>`).join('')}</ul></div><div class="detail"></div></div><div class="blattfuss"></div>`;
-  d.querySelector('.detail').innerHTML = det; d.querySelectorAll('path[data-block]').forEach((p) => p.classList.toggle('an', p.dataset.block === planBlock));
-  d.querySelector('.blattfuss').innerHTML = korb.length ? `<span>${tickets(korb.length)}</span>${zurKasse()}` : '<span>Noch nichts gewählt</span>'; zeigeBlatt(d);
+  const svg = d.querySelector('.plan'); if (!svg) d.innerHTML = `${blattkopf('Sitzplan')}<div class="planraster"><div class="plan">${planSvg('gross')}<ul class="legende">${Object.entries(PK).filter(([k]) => k !== 'suite').map(([, p]) => `<li style="--k:${p.farbe}">${p.name}, ${euro(p.preis[0])}</li>`).join('')}</ul></div><div class="detail"></div></div><div class="blattfuss"></div>`; if (d.dataset.spiel !== spiel.id) { planFrei(d.querySelector('.plan svg'), spiel.id); d.dataset.spiel = spiel.id; }
+  d.querySelector('.detail').innerHTML = det; const sr = d.querySelector('.sitzraster'); d.querySelectorAll('path[data-block]').forEach((p) => p.classList.toggle('an', p.dataset.block === planBlock));
+  d.querySelector('.blattfuss').innerHTML = korb.length ? `<span>${tickets(korb.length)}</span>${zurKasse()}` : '<span>Noch nichts gewählt</span>'; zeigeBlatt(d); if (sr) sr.scrollLeft = (sr.scrollWidth - sr.clientWidth) / 2;
 }
 function beste() {
   const d = $('#besteblatt'); d.innerHTML = `${blattkopf('Beste Plätze finden')}<form data-f="beste"><label>Wie viele nebeneinander?<select name="n">${[1, 2, 3, 4, 5, 6].map((n) => `<option${n === 2 ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label>Preisklasse<select name="k"><option value="1,2,3,4,5,6">Egal, Hauptsache gute Sicht</option>${['6', '5', '4', '3', '2', '1', 'premium'].map((k) => `<option value="${k}">${PK[k].name}, ${euro(PK[k].preis[0])}</option>`).join('')}</select></label><button class="knopf rot riesig">Plätze suchen</button></form>`; zeigeBlatt(d);

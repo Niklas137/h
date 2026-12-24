@@ -25,7 +25,7 @@ function eisKarte(gross, logo) {
       const innen = (f) => { x.save(); x.translate(X(cx), Z(cz)); x.rotate(w); f(); x.restore(); };
       return { p, innen, text: (t, u, v, hoehe, f, o = {}) => { const [a, b] = p(u, v); schrift(t, a, b, hoehe, f, { ...o, dreh: w + (o.dreh || 0) }); }, feld: (u0, v0, u1, v1, f) => innen(() => { x.fillStyle = f; x.fillRect(u0 * m, v0 * m, (u1 - u0) * m, (v1 - v0) * m); }), linie: (l, b, f) => innen(() => { x.strokeStyle = f; x.lineWidth = b * m; x.beginPath(); l.forEach(([u, v], i) => x[i ? 'lineTo' : 'moveTo'](u * m, v * m)); x.stroke(); }) }; };
     // Zeichen, die auf keinem Foto lesbar sind: weiche, buchstabenhohe Marken in passender Farbe
-    const andeutung = (o, u0, u1, v, hoehe, f, n) => { const q = 7, c = document.createElement('canvas'); c.width = Math.ceil((u1 - u0) * q) + 4; c.height = Math.ceil(hoehe * q) + 4; const y = c.getContext('2d'), b = (c.width - 4) / n; y.fillStyle = f; for (let i = 0; i < n; i++) { const a = 2 + i * b, l = b * .74, d = Math.max(1.6, b * .24); y.fillRect(a, 2, d, c.height - 4); if (r() < .75) y.fillRect(a + l - d, 2 + (r() < .4 ? (c.height - 4) * .45 : 0), d, (c.height - 4) * (r() < .5 ? .55 : 1)); for (const k of [0, .42, .84]) if (r() < .62) y.fillRect(a, 2 + (c.height - 4) * k, l, (c.height - 4) * .17); } o.innen(() => x.drawImage(c, (u0 - 2 / q) * m, (v - hoehe / 2 - 2 / q) * m, c.width / q * m, c.height / q * m)); };
+    const andeutung = (o, u0, u1, v, hoehe, f, n) => { const q = 7, c = document.createElement('canvas'); c.width = Math.ceil((u1 - u0) * q) + 4; c.height = Math.ceil(hoehe * q) + 4; zeichen(c.getContext('2d'), r, 2, 2, c.width - 4, c.height - 4, n, f); o.innen(() => x.drawImage(c, (u0 - 2 / q) * m, (v - hoehe / 2 - 2 / q) * m, c.width / q * m, c.height / q * m)); };
     const mit = (k, f) => { const a = x.globalAlpha; x.globalAlpha = a * k; f(); x.globalAlpha = a; };
     // Mittelkreis und Mittelzone
     mit(.58, () => { for (const [t, f, z] of [['LIQUI', '#1f58b5', -1.26], ['MOLY', '#d3222f', 1.26]]) { x.fillStyle = f; x.fillRect(X(-3.55), Z(z - 1.14), 7.1 * m, 2.28 * m); mit(1.7, () => schrift(t, 0, z, 1.92, '#f6fafc', { breite: 6.3 })); } });
@@ -87,12 +87,33 @@ export const netzMaterial = (farbe, { dick = .09, deck = 1 } = {}) => new THREE.
 /** Lofted Fläche zwischen zwei gleich langen Linien, uv in Maschen */
 function loft(linien, masche) { const pos = [], uv = [], idx = [], n = linien[0].length; let u; linien.forEach((l, j) => { u = 0; l.forEach((p, i) => { if (i) u += Math.hypot(...p.map((v, k) => v - l[i - 1][k])); pos.push(...p); uv.push(u / masche, j * 1.25 / (linien.length - 1) / masche); }); }); for (let j = 0; j < linien.length - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + 1, a + n + 1, a, a + n + 1, a + n); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g; }
 
-/** Werbung auf der LED-Bande: vier Szenen übereinander, je ein Viertel des Umfangs lang */
-const bandeKarte = () => leinwand(4096, 384, (x, w, h) => {
-  const z = h / 4, S = [[['LIQUI MOLY', '#1f58b5', '#fff'], ['FOR THE DRIVERS', '#d3222f', '#fff'], ['GASAG', '#1d2f6f', '#fff'], ['GRUPPE', '#1d2f6f', '#fff']], [['EISBÄREN BERLIN', '#7d1a33', '#fff'], ['BERLINER RUNDFUNK 91.4', '#22408f', '#fff'], ['MASCOT WORKWEAR', '#4a4458', '#f4f0ff'], ['PROVEN EXPERT', '#16907a', '#fff']], [['VELTINS', '#1c7a3e', '#fff'], ['GASAG', '#fff', '#22348a'], ['APEX', '#37407e', '#f4f0ff'], ['PENNY.', '#fff', '#cf1f33']], [['AOHOSTELS.COM', '#e8481c', '#fff'], ['ZEMKE', '#3d434c', '#fff'], ['BURGERMEISTER', '#f4f2ea', '#0f3d29'], ['SPARDA-BANK BERLIN', '#1f55a5', '#fff']]];
-  S.forEach((s, j) => s.forEach(([t, f, g], i) => { const b = w / 4; x.fillStyle = g === '#fff' ? '#f1ecfb' : g; x.fillRect(i * b, j * z, b, z); x.fillStyle = f; x.font = `800 ${z * .8}px ${SCHRIFT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, (i + .5) * b, (j + .54) * z, b - 80); }));
+/** Buchstabenhohe Marken für Schrift, die auf keinem Foto lesbar ist */
+function zeichen(y, r, x0, y0, breite, hoehe, n, f) { const b = breite / n; y.fillStyle = f; for (let i = 0; i < n; i++) { const a = x0 + i * b, l = b * .74, d = Math.max(1.6, b * .24); y.fillRect(a, y0, d, hoehe); if (r() < .75) y.fillRect(a + l - d, y0 + (r() < .4 ? hoehe * .45 : 0), d, hoehe * (r() < .5 ? .55 : 1)); for (const k of [0, .42, .84]) if (r() < .62) y.fillRect(a, y0 + hoehe * k, l, hoehe * .17); } }
+
+/* ---------- LED-Bande: sechs Szenen, jede ein Viertel des Umfangs lang und viermal rundum ---------- */
+// Szene 1, 3 und 4: Spielfotos vom Dezember 2026, Abstände dort gemessen. Szene 2: Vereinsfoto vom Oktober 2026, jede Marke an der gemessenen Stelle;
+// drei Felder sind dort nicht lesbar, an ihrer Stelle steht hier der Vereinsname. Szene 5: weitere Namen aus den Dezemberfotos, dazu Verein und Sparda-Bank
+// (beide nicht auf der LED belegt). Szene 6: Partnerliste des Vereins. Reihenfolge und Abstände der Szenen 5 und 6 sind angenommen.
+const SZENEN = 6;
+const bandeKarte = (umfang) => leinwand(4096, 96 * SZENEN, (x, w, h) => {
+  const V = umfang / 4, m = w / V, z = h / SZENEN, GRAU = '#4d525c', DUNKEL = '#2b2f39', BLAU = '#4650d8';
+  x.fillStyle = '#f1ecfb'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle';
+  /** Text von a bis b Metern in Zeile j, Versalhöhe k der Bandenhöhe. Ohne b: natürliche Breite um die Mitte a */
+  const text = (j, t, a, b, k, f, { g = 800, s = SCHRIFT, y = .53, zieh = 1 } = {}) => { x.font = `${g} ${z * k * 1.42}px ${s}`; const n = x.measureText(t).width, l = b == null ? n * zieh * m / 141 : (b - a) * m, c = b == null ? a * m : (a + b) / 2 * m; x.fillStyle = f; for (const o of [-w, 0, w]) { if (c + o + l / 2 < 0 || c + o - l / 2 > w) continue; x.save(); x.translate(c + o, (j + y) * z); x.scale(l / n, 1); x.fillText(t, 0, z * k * .05); x.restore(); } };
+  const kasten = (j, a, y, b, l, f) => { x.fillStyle = f; x.fillRect(a * m, (j + y) * z, b * m, l * z); };
+  for (let i = 0; i < 9; i++) { const a = (i + .5) * V / 9 - 2.2; // Abstand 4,6 m
+    kasten(0, a, .13, .82, .36, '#2458c0'); kasten(0, a, .51, .82, .36, '#d6283a'); text(0, 'LIQUI', a + .06, a + .76, .28, '#fff', { y: .31 }); text(0, 'MOLY', a + .06, a + .76, .28, '#fff', { y: .69 }); text(0, 'FOR THE DRIVERS', a + 1.02, a + 4.3, .52, GRAU);
+    text(2, 'Burgermeister', a + .25, a + 4.05, .52, '#1f9f62', { g: 700 }); }
+  text(1, 'aohostels.com', .5, 5, .5, BLAU, { g: 700, s: SCHRIFT2 }); text(1, 'aohostels.com', 5.65, 10.15, .5, BLAU, { g: 700, s: SCHRIFT2 }); text(1, 'EISBÄREN BERLIN', 12.2, 19.15, .5, '#1f3f8f'); text(1, 'EISBÄREN BERLIN', 21.3, 26.6, .5, '#a3203c'); text(1, 'SEIT 1954', 27.6, 30.2, .42, GRAU, { g: 700 });
+  text(1, 'ZEMKE', 30.9, 35.4, .6, '#666b75'); text(1, 'CARAVAN-PARK', 36.2, 39.1, .5, DUNKEL); text(1, 'am', 39.3, 39.75, .34, DUNKEL, { g: 600 }); text(1, 'BARNIM', 39.95, 41.2, .5, DUNKEL);
+  for (let i = 0; i < 6; i++) text(3, 'mit der Uber App. Jetzt Fahrt buchen', (i + .5) * V / 6, null, .28, '#7f859c', { g: 400, s: SCHRIFT2 });
+  [['GASAG', '#1d2f6f', 1.5], ['BERLINER RUNDFUNK 91.4', '#22408f'], ['MASCOT WORKWEAR', '#4a4458'], ['PROVEN EXPERT', '#16907a'], ['APEX', '#37407e', 1.3], ['EISBÄREN BERLIN', '#7d1a33'], ['SPARDA-BANK BERLIN', '#1f55a5']].forEach(([t, f, zieh = 1], i, l) => text(4, t, (i + .5) * V / l.length, null, .54, f, { zieh }));
+  [['hella', '#1f6fb5', 1.2], ['CAMP DAVID', DUNKEL], ['CONTIPARK', '#c4571f'], ['LEONARDO HOTELS', '#c0457a'], ['COSY WASCH', '#1f7fb0'], ['RUDOLF WEBER', '#2d5a3c'], ['SCHLENTZEK & KÜHN', GRAU], ['SVEN WALTER LOGISTIK', '#8a2f2f'], ['UNIVERSAL', '#2a4d8f']].forEach(([t, f, zieh = 1], i, l) => text(5, t, (i + .5) * V / l.length, null, .46, f, { zieh, g: 700 }));
 }, { wdh: true });
-const leiste = (text, grund, farbe, w, h, je) => leinwand(w, h, (x) => { x.fillStyle = grund; x.fillRect(0, 0, w, h); x.fillStyle = farbe; x.font = `800 ${h * .86}px ${SCHRIFT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < je; i++) x.fillText(text, (i + .5) * w / je, h * .55); }, { wdh: true });
+/** Fortlaufende Leiste: je Wiederholungen je Karte, Schrift füllt den Anteil breite. punkt: Farbe des letzten Zeichens */
+const leiste = (text, grund, farbe, { w, h, je = 1, breite = .62, hoehe = .62, punkt = null, s = SCHRIFT, g = 800 }) => leinwand(w, h, (x) => {
+  x.fillStyle = grund; x.fillRect(0, 0, w, h); x.textAlign = 'left'; x.textBaseline = 'middle'; x.font = `${g} ${h * hoehe * 1.42}px ${s}`; const kern = punkt ? text.slice(0, -1) : text, a = x.measureText(kern).width, b = x.measureText(text).width, k = breite * w / je / b;
+  for (let i = 0; i < je; i++) { x.save(); x.translate((i + .5) * w / je - b * k / 2, h * (.5 + hoehe * .05)); x.scale(k, 1); x.fillStyle = farbe; x.fillText(kern, 0, 0); if (punkt) { x.fillStyle = punkt; x.fillText(text.at(-1), a, 0); } x.restore(); } }, { wdh: true });
 
 export function baueEis(u, { gross = true, logo = null } = {}) {
   const g = new THREE.Group(), zeit = { value: 0 }, DS = THREE.DoubleSide;
@@ -117,7 +138,7 @@ export function baueEis(u, { gross = true, logo = null } = {}) {
 
   /* ---- Bande ---- */
   const umfang = teilen(EISWEG, 1, true).length ? EISWEG.reduce((l, p, i) => { const q = EISWEG[(i + 1) % EISWEG.length]; return l + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0) : 0;
-  const nach = (d) => rundRechteck(30 + d, 15 + d, 8.5 + d, 14), b = new Sammler();
+  const nach = (d) => rundRechteck(30 + d, 15 + d, 8.5 + d, 14), b = new Sammler(), jeMeter = (d, l) => { const w = umfang + 2 * Math.PI * d; return Math.round(w / l) / w; }; // Karten je Meter, geht rundum auf
   b.farbe('#e9b423').band(EISWEG, 0, .1, { zu: true }); b.farbe('#eef1f6').band(EISWEG, .25, .28, { zu: true }).band(EISWEG, .96, 1.02, { zu: true });
   const flach = (w0, w1, y, f) => { b.farbe(f); for (let i = 0; i < w0.length; i++) { const j = (i + 1) % w0.length; b.viereck([w0[i][0], y, w0[i][1]], [w0[j][0], y, w0[j][1]], [w1[j][0], y, w1[j][1]], [w1[i][0], y, w1[i][1]], { n: [0, 1, 0] }); } };
   const oben = nach(-.02); b.farbe('#1f55c4').band(oben, 1.02, 1.09, { zu: true }); flach(oben, nach(.14), 1.09, '#2a63d6'); b.farbe('#f0f2f6').band(nach(.14), .0, 1.09, { zu: true, aussen: true, ao: [.5, 1] });
@@ -125,17 +146,17 @@ export function baueEis(u, { gross = true, logo = null } = {}) {
   for (const p of teilen(EISWEG, 2.4, true)) { b.farbe('#c9ced8'); const n = [p.dz, -p.dx], k = .012; b.viereck([p.x - p.dx * k - n[0] * .004 * -1, .27, p.z - p.dz * k], [p.x + p.dx * k, .27, p.z + p.dz * k], [p.x + p.dx * k, 1.0, p.z + p.dz * k], [p.x - p.dx * k, 1.0, p.z - p.dz * k]); }
   g.add(b.netz(hallenMaterial(u, { seite: DS, koernung: .05, glanz: .25, leuchtet: .1 })));
   const led = new Sammler({ uv: 2 }); led.farbe('#ffffff').band(nach(-.006), .28, .96, { zu: true, uvM: 4 / umfang });
-  const ledMat = new THREE.ShaderMaterial({ side: DS, uniforms: { ...u, uKarte: { value: bandeKarte() }, uZeit: zeit },
+  const ledMat = new THREE.ShaderMaterial({ side: DS, uniforms: { ...u, uKarte: { value: bandeKarte(umfang) }, uZeit: zeit }, defines: { SZ: SZENEN.toFixed(1) },
     vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D uKarte; uniform float uZeit,uHalle; varying vec2 vU; void main(){ float t=uZeit/9.; float s=floor(t),f=smoothstep(.94,1.,fract(t)); vec2 q=vec2(vU.x,(1.-vU.y)*.25);
-        vec3 a=texture2D(uKarte,vec2(q.x,1.-(q.y+mod(s,4.)*.25))).rgb,b=texture2D(uKarte,vec2(q.x,1.-(q.y+mod(s+1.,4.)*.25))).rgb; vec3 c=mix(a,b,f);
+    fragmentShader: `uniform sampler2D uKarte; uniform float uZeit,uHalle; varying vec2 vU; void main(){ float t=uZeit/9.; float s=floor(t),f=smoothstep(.94,1.,fract(t)); vec2 q=vec2(vU.x,(.012+(1.-vU.y)*.976)/SZ);
+        vec3 a=texture2D(uKarte,vec2(q.x,1.-(q.y+mod(s,SZ)/SZ))).rgb,b=texture2D(uKarte,vec2(q.x,1.-(q.y+mod(s+1.,SZ)/SZ))).rgb; vec3 c=mix(a,b,f);
         vec2 g=vU*vec2(3800.,68.),e=fwidth(g); float p=1.-smoothstep(.25,.6,max(e.x,e.y)); vec2 r=fract(g)-.5; c*=mix(1.,smoothstep(.62,.2,length(r))*1.45,p); gl_FragColor=vec4(c*mix(.25,1.12,uHalle),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
   const ledNetz = led.netz(ledMat); ledNetz.layers.enable(1); g.add(ledNetz);
-  const rot = new Sammler({ uv: 2 }); rot.farbe('#ffffff').band(EISWEG, .1, .25, { zu: true, uvM: 1 / 5.2 }); const rotN = rot.netz(hallenMaterial(u, { karte: leiste('PENNY.', '#cf1b2f', '#fff', 1024, 32, 2), seite: DS, koernung: .03, leuchtet: .12 })); rotN.layers.enable(1); g.add(rotN);
-  const gas = new Sammler({ uv: 2 }); gas.farbe('#ffffff').band(kante, 1.09, 1.24, { zu: true, uvM: 1 / 6 }); g.add(gas.netz(hallenMaterial(u, { karte: leiste('GASAG', '#13225a', '#fff', 1024, 26, 4), seite: DS, koernung: .03, leuchtet: .1 })));
+  const rot = new Sammler({ uv: 2 }); rot.farbe('#ffffff').band(EISWEG, .1, .25, { zu: true, uvM: jeMeter(0, 2) }); const rotN = rot.netz(hallenMaterial(u, { karte: leiste('PENNY.', '#cf1b2f', '#fff', { w: 1024, h: 64, je: 2, punkt: '#f6c62f' }), seite: DS, koernung: .03, leuchtet: .12 })); rotN.layers.enable(1); g.add(rotN);
+  const gas = new Sammler({ uv: 2 }); gas.farbe('#ffffff').band(kante, 1.09, 1.24, { zu: true, uvM: jeMeter(.05, 3.6) }); g.add(gas.netz(hallenMaterial(u, { karte: leiste('GASAG', '#1a3364', '#e9eef6', { w: 1024, h: 48, je: 4, breite: .66, hoehe: .5, s: SCHRIFT2 }), seite: DS, koernung: .03, leuchtet: .1 })));
 
   /* ---- Glas, aus einem Vereinsfoto vom Oktober 2026 zurückgerechnet (auf etwa 0,2 m): Oberkante Kurven 3,46 m, Gegenseite 2,88 m, Haupttribüne 2,67 m, vor den Spielerbänken keines ---- */
   const G = new Sammler({ uv: 2 }), P = new Sammler(), BO = 8.58 * Math.PI / 2, HK = 3.46, HG = 2.88, HH = 2.67;
@@ -145,7 +166,7 @@ export function baueEis(u, { gross = true, logo = null } = {}) {
   const pfosten = (x, z, dx, dz, y0, y1, art) => { const [f, w, t] = PF[art]; P.farbe(f); const e = (u, v, y) => [x + dx * u - dz * v, y, z + dz * u + dx * v], K = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [u * w / 2, v * t / 2]);
     for (let k = 0; k < 4; k++) { const A = K[k], B = K[(k + 1) % 4]; P.viereck(e(...B, y0), e(...A, y0), e(...A, y1), e(...B, y1)); } P.viereck(e(...K[0], y1), e(...K[3], y1), e(...K[2], y1), e(...K[1], y1), { n: [0, 1, 0] });
     if (art === 'n') { P.farbe('#4d555f'); for (let y = y0 + .16; y < y1 - .05; y += .27) for (const v of [-t / 2 - .004, t / 2 + .004]) P.viereck(e(-.013, v, y - .013), e(.013, v, y - .013), e(.013, v, y + .013), e(-.013, v, y + .013)); } }; // Schrauben
-  const scheibe = (a, c, y0, y1, kante = '#eef4f8') => { G.farbe('#ffffff').viereck([a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); P.farbe(kante).balken([a[0], y1, a[1]], [c[0], y1, c[1]], .018, .018); };
+  let tafeln = 0; const scheibe = (a, c, y0, y1, kante = '#eef4f8') => { tafeln++; G.farbe('#ffffff').viereck([a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); P.farbe(kante).balken([a[0], y1, a[1]], [c[0], y1, c[1]], .018, .018); };
   // Lauf, Glashöhe bis zum nächsten Eintrag (0: offen), Pfostenart; w Tore in der Gegenbande, s Türen, b Enden der Bänke
   const paar = (s, h, art, d = .2) => [[s, h, art], [s + d, h, art]], reihe = (l, h, art = 'n') => l.map((s) => [s, h, art]);
   const FELDER = [...paar(1.11, HK, 'w', .16), [2.1, HK, 'n'], ...paar(2.85, HK, 'w', .16), [3.9, HK, 'n'], ...paar(4.73, HK, 'w', .16), ...reihe([6.25, 7.71, 9.18, 10.56, 12, 13.4, 14.8, 16.18, 17.7, 19.27, 20.71, 22.26, 23.72, 25.3, 26.88, 28.3, 29.9, 31.6, 33.2], HK), ...paar(34.9, HK, 's'), ...paar(36, HK, 's'), ...paar(37.1, HK, 's'), [39, HH, 'n'],
@@ -181,10 +202,10 @@ export function baueEis(u, { gross = true, logo = null } = {}) {
   T.farbe('#f4f5f7'); for (let i = 1; i < ob.length; i++) T.rohr([ob[i - 1][0], ob[i - 1][1] + .01, ob[i - 1][2]], [ob[i][0], ob[i][1] + .01, ob[i][2]], .045, 7);
   T.farbe('#14171d'); dazu(T, new THREE.CylinderGeometry(.036, .036, .19, 10).translate(.5, 1.36, .12)); T.farbe('#d0182c'); dazu(T, new THREE.CylinderGeometry(.02, .034, .05, 10).translate(.5, 1.48, .12));
   const pol = new Sammler({ uv: 2 }); pol.farbe('#ffffff').band(unten.slice(6, 31).map((p) => [p[0] + .02, p[2]]), .06, .27, { uvM: 1 / .62 }).band(unten.slice(6, 31).map((p) => [p[0] - .01, p[2]]), .06, .27, { uvM: 1 / .62, aussen: true });
-  for (const t of [-1, 1]) pol.viereck([.04, 1.0, t * .925], [.13, 1.0, t * .935], [.13, 1.17, t * .925], [.04, 1.17, t * .918], { uv: [[.2, 0], [.8, 0], [.8, 1], [.2, 1]] });
-  const torG = [T.geometrie(), pol.geometrie()], torM = [hallenMaterial(u, { seite: DS, koernung: .02, leuchtet: .16, glanz: .35 }), hallenMaterial(u, { karte: leiste('PENNY.', '#cf1b2f', '#fff', 256, 80, 1), seite: DS, koernung: .02, leuchtet: .16 }), netzMaterial('#f2f5f8', { dick: .075, deck: .95 })];
+  for (const t of [-1, 1]) for (const e of [-1, 1]) { const P = (a, y) => [a, y, t * (.945 + (1.17 - y) * .06) + e * .006]; pol.zu(P(.05, .8), P(.17, .8), P(.17, 1.17), P(.05, 1.17), [0, 0, e], { uv: e > 0 ? [[0, 1], [0, 0], [1, 0], [1, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]] }); }
+  const torG = [T.geometrie(), pol.geometrie()], torM = [hallenMaterial(u, { seite: DS, koernung: .02, leuchtet: .16, glanz: .35 }), hallenMaterial(u, { karte: leiste('PENNY.', '#cf1b2f', '#fff', { w: 256, h: 80, breite: .84, punkt: '#f6c62f' }), seite: DS, koernung: .02, leuchtet: .16 }), netzMaterial('#f2f5f8', { dick: .075, deck: .95 })];
   const schatten = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 vU; void main(){ float a=smoothstep(1.,.2,length(vU)); gl_FragColor=vec4(.10,.17,.27,a*.30); }' }));
-  for (const t of [-1, 1]) { const o = new THREE.Group(); o.add(new THREE.Mesh(torG[0], torM[0]), new THREE.Mesh(torG[1], torM[1]), ...netze.map((n) => new THREE.Mesh(n, torM[2]))); const sc = schatten.clone(); sc.position.set(.55, .012, 0); o.add(sc); o.scale.x = t; o.position.x = 26 * t; o.children.forEach((c, i) => { c.layers.enable(1); if (i > 1) c.renderOrder = 3; }); g.add(o); }
+  for (const t of [-1, 1]) { const o = new THREE.Group(); o.add(new THREE.Mesh(torG[0], torM[0]), new THREE.Mesh(torG[1], torM[1]), ...netze.map((n) => new THREE.Mesh(n, torM[2]))); const sc = schatten.clone(); sc.position.set(.55, .012, 0); o.add(sc); o.rotation.y = t < 0 ? Math.PI : 0; o.position.x = 26 * t; o.children.forEach((c, i) => { c.layers.enable(1); if (i > 1) c.renderOrder = 3; }); g.add(o); }
 
   /* ---- Bänke ---- */
   const B = new Sammler(), rueck = new Sammler({ uv: 2 });
@@ -196,5 +217,5 @@ export function baueEis(u, { gross = true, logo = null } = {}) {
   g.add(B.netz(hallenMaterial(u, { koernung: .06 })));
   const rk = leinwand(1024, 40, (x, w, h) => { x.fillStyle = '#13225a'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = `800 32px ${SCHRIFT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; ['EISBÄREN BERLIN', 'LIQUI MOLY', 'EISBÄREN BERLIN', 'UBER ARENA'].forEach((t, i) => x.fillText(t, (i + .5) * w / 4, h * .55)); }, { wdh: true });
   for (const t of [-1, 1]) rueck.farbe('#fff').viereck([t > 0 ? 1.5 : -14.5, .34, -16.9], [t > 0 ? 14.5 : -1.4, .34, -16.9], [t > 0 ? 14.5 : -1.4, .85, -16.9], [t > 0 ? 1.5 : -14.5, .85, -16.9], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); g.add(rueck.netz(hallenMaterial(u, { karte: rk, koernung: .03, seite: DS })));
-  return { gruppe: g, netz, eis, glas, zeit, umfang };
+  return { gruppe: g, netz, eis, glas, zeit, umfang, tafeln };
 }
