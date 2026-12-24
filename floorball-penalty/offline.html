@@ -1809,7 +1809,7 @@ class Halle {
    ===================================================================== */
 const MASS = { ob: 0.44, ub: 0.44, oa: 0.29, ua: 0.26, knoechel: 0.08, schaft: 0.98 };
 const ARM_REICH = (MASS.oa + MASS.ua) * 0.97;
-const ACHSE_Y = new V3(0, 1, 0);
+const ACHSE_Y = new V3(0, 1, 0), ACHSE_X = new V3(1, 0, 0);
 const GRIFF = 0.078;
 /** Abstand der unteren Hand unter der oberen je Animation (m), nach Floorball-Technik: Dribbeln eng, Pass mittel, Schuss weit. */
 const GRIFF_BREITE = { dribbel: 0.28, bereit: 0.28, ausholen: 0.42, schuss: 0.42, nachlauf: 0.38, taeuschung: 0.36, finte: 0.3 };                                   // Abstand Handgelenk → Schaftachse bei geschlossener Faust
@@ -2864,7 +2864,7 @@ function zweiKnochenIK(j1, j2, ziel, pole, l1, l2) {
 const RealSpieler = {
   zustand: 'leer', vorlage: null, clips: null, tempi: null, aktive: new Set(),
   /** Vor dem Zeichnen: alle Modelle mit neuem Simulationsstand posieren. */
-  vorBild() { for (const r of this.aktive) { if (!r.fig) { this.aktive.delete(r); continue; } if (r.offen) r.posiere(); } },
+  vorBild() { for (const r of this.aktive) { if (!r.fig) { this.aktive.delete(r); continue; } if (r.offen) r.posiere(); } if (Spiel.aufnahme && Spiel.zustand !== 'wiederholung') Spiel.aufnahme.modellAufnehmen(Spiel.simZeit); },
   laden() {
     if (this._p) return this._p;
     this.zustand = 'laedt';
@@ -3018,6 +3018,8 @@ function twStoffTextur(grund, f1, f2, aermel) {
   });
 }
 const _hz = new V3(), _hz2 = new V3(), _hq = new Q4();
+/** Sichtbare Grundstellung des Torhüters gegenüber der Spielfigur: Verschiebungen [außen, oben, vorn] (Becken [oben, vorn]) und Aufrichten von Becken und Brust (rad). */
+const TW_KNIEN = { becken: [0.06, 0.06], fuss: [0.08, 0, 0], knie: [-0.1, 0, 0], hand: [-0.02, 0.02, -0.13], ellbogen: [0, 0.08, -0.18], aufB: 0.13, aufO: 0.27 };
 /** Lange Haare in Modellkoordinaten: 'zopf' = Pferdeschwanz ab dem Haargummi (Ursprung am Ansatz), 'bob' = kinnlange Schale um den Hinterkopf. */
 function langhaarGeometrie(art) {
   const pos = [], uv = [], idx = [], nu = art === 'zopf' ? 14 : 40, nv = 16;
@@ -3087,13 +3089,20 @@ class RealFigur {
   /** Torhüter: Das Modell übernimmt je Bild die Haltung der Spielfigur (Becken, Rumpf, Kopf, Hände, Füße) – die Paraden bleiben spielmechanisch exakt –,
    *  Knie und Ellbogen per IK mit den Maßen des Modells, Knie liegen auf dem Boden auf. */
   posiereTorwart() {
-    const fig = this.fig; this.offen = false; if (!fig || !fig.objekt.visible) return; this.dtSumme = 0;
+    const fig = this.fig; this.offen = false; if (!fig || !fig.objekt.visible) return; const dtT = Math.min(this.dtSumme || 0, 0.1); this.dtSumme = 0;
+    // Grundstellung wie in der Videovorlage (aufrecht, Oberschenkel steil, Knie schulterbreit, Füße nach außen hinten, Arme seitlich): nur sichtbar am Modell.
+    // Trefferzonen und Paraden rechnen weiter mit der Spielfigur; mit Beginn einer Parade geht das Modell in rund 0,1 s in deren Haltung über.
+    const VK = Config.animation.realTwKnien === false ? 0 : 1;
+    if (this.twGrundstellung) this.wKn = VK * (this.wKn === undefined ? 1 : Math.min(1, this.wKn + (1 - this.wKn) * (1 - Math.exp(-6 * dtT)))); else this.wKn = (this.wKn || 0) * Math.exp(-22 * dtT);
     this.faerben(); this.trikotSetzen(fig); this.twFarben(fig); if (this.mats.Hose) { const H = this.mats.Hose; H.color.set('#1c2233'); H.userData.ein.value.set(fig.teamFarben.trikot); H.userData.pas.value.set('#f2f2ef'); if (this.mats.Trikot) this.mats.Trikot.userData.ein.value.set(fig.teamFarben.trikot); this.mats.TwHand.userData.ein.value.set(fig.teamFarben.trikot); }
-    const J = fig.j, B = this.b, W = (o) => o.getWorldPosition(new V3()), QW = (o) => o.getWorldQuaternion(new Q4()), gr = fig.groesse || 1;
+    const J = fig.j, B = this.b, QW = (o) => o.getWorldQuaternion(new Q4()), gr = fig.groesse || 1, wKn = this.wKn, qWz = QW(fig.wurzel);
+    // Verschiebung der Gelenke (Meter, relativ zur Spielfigur; x nach außen)
+    const DK = Config.animation.twKnien || TW_KNIEN, VS = wKn > 0.002 ? new Map([[J.becken, [0, ...DK.becken]], ...[['L', 1], ['R', -1]].flatMap(([n, x]) => [['huefte', [0, ...DK.becken]], ['fuss', DK.fuss], ['knie', DK.knie], ['hand', DK.hand], ['ellbogen', DK.ellbogen]].map(([g, d]) => [J[g + n], [d[0] * x, d[1], d[2]]]))]) : null;
+    const W = (o) => { const p = o.getWorldPosition(new V3()), d = VS && VS.get(o); return d ? p.add(new V3(d[0], d[1], d[2]).multiplyScalar(wKn * gr).applyQuaternion(qWz)) : p; };
     for (const [k, p, q] of this.ruhe) { k.position.copy(p); k.quaternion.copy(q); }
     this.obj.scale.setScalar(gr); this.obj.updateMatrixWorld(true);
     if (!this.ruheW) { const inv = QW(this.obj).invert(); this.ruheW = {}; for (const n in B) this.ruheW[n] = inv.clone().multiply(QW(B[n])); }
-    const wie = (n, q) => setzeWeltQuat(B[n], q.clone().multiply(this.ruheW[n])), qB = QW(J.becken), qO = QW(J.brust), qK = QW(J.kopf), zw = (a, b, t) => a.clone().slerp(b, t), sk = this.obj.scale.x;
+    const wie = (n, q) => setzeWeltQuat(B[n], q.clone().multiply(this.ruheW[n])), qKn = (w) => new Q4().setFromAxisAngle(ACHSE_X, w * wKn), qB = QW(J.becken).multiply(qKn(-DK.aufB)), qO = QW(J.brust).multiply(qKn(-DK.aufO)), qK = QW(J.kopf), zw = (a, b, t) => a.clone().slerp(b, t), sk = this.obj.scale.x;
     const setzeHuefte = (p) => { B.Hips.position.copy(B.Hips.parent.worldToLocal(p.clone())); B.Hips.updateMatrixWorld(true); };
     const hP = W(J.becken).add(new V3(0, 0.035 * gr, 0).applyQuaternion(qB));
     wie('Hips', qB); setzeHuefte(hP);
@@ -4448,7 +4457,7 @@ class Torwart {
     zuLokal(this.zielLokal, this.zielWelt, this.pos, this.yaw);
     if (this.gefangen && this.zustand !== 'liegtVorn') { this.zielLokal.set(0, 0.72, 0.32); }
     const P = this.anim.update(dt, this);
-    const echt = ball.echt || ball, D = this.dreh;
+    const echt = ball.echt || ball, D = this.dreh; if (this.fig.real) this.fig.real.twGrundstellung = this.zustand === 'grund' && !this.gefangen;
     this.fig.anwenden(P, { pos: D ? _drehP.set(-this.pos.x, 0, -this.pos.z) : this.pos, yaw: D ? this.yaw + Math.PI : this.yaw, vel: D ? _drehV.set(-this.vel.x, 0, -this.vel.z) : this.vel, dt, ballPos: echt.p && echt.p.isVector3 ? echt.p : null, blickZiel: echt.p && echt.p.isVector3 ? _drehB.copy(echt.p) : null });
     if (this.gefangen) { const hl = this.fig.j.handL.getWorldPosition(_a), hr = this.fig.j.handR.getWorldPosition(_b); const m = this.zustand === 'abwurf' ? _c.copy(hr) : _c.lerpVectors(hl, hr, 0.5); m.y -= 0.02; if (m.y < BALLD.r) m.y = BALLD.r; echt.fuehre(m, _u.set(0, 0, 0), dt); }
   }
@@ -5191,20 +5200,31 @@ const Bild = {
    MODUL: WIEDERHOLUNG – Aufzeichnung aller Gelenke, Abspielen in Zeitlupe aus zwei Perspektiven
    ===================================================================== */
 class Aufnahme {
-  constructor(objekte) { this.obj = objekte; this.frames = []; this.zeiten = []; this.netzStoesse = []; }
-  leeren() { this.frames.length = 0; this.zeiten.length = 0; this.netzStoesse.length = 0; }
+  constructor(objekte, figuren = []) { this.obj = objekte; this.figuren = figuren; this.frames = []; this.zeiten = []; this.netzStoesse = []; this.modell = { knoten: null, zeiten: [], frames: [] }; }
+  leeren() { this.frames.length = 0; this.zeiten.length = 0; this.netzStoesse.length = 0; this.modell.knoten = null; this.modell.zeiten.length = 0; this.modell.frames.length = 0; }
+  /** Gelenke der realistischen Modelle mitschreiben: sie werden nur einmal je Bild posiert und in der Wiederholung nicht neu berechnet. */
+  modellAufnehmen(t) {
+    const M = this.modell, Z = M.zeiten; if (!this.frames.length || M.frames.length > 1400 || (Z.length && t <= Z[Z.length - 1])) return;
+    const modelle = this.figuren.map(f => f.real).filter(R => R && R.fig && R.fig.objekt.visible);
+    if (!M.knoten || M.modelle.length !== modelle.length || M.modelle.some((R, i) => R !== modelle[i])) {
+      M.modelle = modelle; M.knoten = modelle.flatMap(R => [R.obj, ...R.ruhe.map(x => x[0]), ...(R.fig.torwart ? R.helmTeile || [] : [])]); Z.length = 0; M.frames.length = 0;
+    }
+    if (!M.knoten.length) return;
+    const f = new Float32Array(M.knoten.length * 7); M.knoten.forEach((o, i) => { o.position.toArray(f, i * 7); o.quaternion.toArray(f, i * 7 + 3); }); M.frames.push(f); Z.push(t);
+  }
   aufnehmen(t) {
     if (this.frames.length > 1400) return;
     const n = this.obj.length, f = new Float32Array(n * 7);
     for (let i = 0; i < n; i++) { const o = this.obj[i], k = i * 7; f[k] = o.position.x; f[k + 1] = o.position.y; f[k + 2] = o.position.z; f[k + 3] = o.quaternion.x; f[k + 4] = o.quaternion.y; f[k + 5] = o.quaternion.z; f[k + 6] = o.quaternion.w; }
-    this.frames.push(f); this.zeiten.push(t);
+    this.frames.push(f); this.zeiten.push(t); if (Bild.ohneRender) this.modellAufnehmen(t);
   }
-  index(t) { const z = this.zeiten; let lo = 0, hi = z.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (z[m] <= t) lo = m; else hi = m - 1; } return lo; }
-  abspielen(t) {
-    const i = this.index(t), j = Math.min(i + 1, this.frames.length - 1); if (i < 0 || !this.frames.length) return;
-    const a = this.frames[i], b = this.frames[j], f = j > i ? klemme((t - this.zeiten[i]) / (this.zeiten[j] - this.zeiten[i]), 0, 1) : 0;
-    for (let k = 0; k < this.obj.length; k++) {
-      const o = this.obj[k], x = k * 7;
+  index(t, z = this.zeiten) { let lo = 0, hi = z.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (z[m] <= t) lo = m; else hi = m - 1; } return lo; }
+  abspielen(t) { this.spur(t, this.obj, this.frames, this.zeiten); if (this.modell.knoten) this.spur(t, this.modell.knoten, this.modell.frames, this.modell.zeiten); }
+  spur(t, obj, frames, zeiten) {
+    const i = this.index(t, zeiten), j = Math.min(i + 1, frames.length - 1); if (i < 0 || !frames.length) return;
+    const a = frames[i], b = frames[j], f = j > i ? klemme((t - zeiten[i]) / (zeiten[j] - zeiten[i]), 0, 1) : 0;
+    for (let k = 0; k < obj.length; k++) {
+      const o = obj[k], x = k * 7;
       o.position.set(mix(a[x], b[x], f), mix(a[x + 1], b[x + 1], f), mix(a[x + 2], b[x + 2], f));
       _q.set(a[x + 3], a[x + 4], a[x + 5], a[x + 6]); _q2.set(b[x + 3], b[x + 4], b[x + 5], b[x + 6]); o.quaternion.copy(_q).slerp(_q2, f);
     }
@@ -5286,7 +5306,7 @@ const Spiel = {
     this.sL = new Schuetze(this.figL, tA.schuetzen[0]); this.sR = new Schuetze(this.figR, tA.schuetzen[1]);
     this.torwart = new Torwart(this.figT, tB.torwart); this.schuetze = this.sL;
     this.figL.setzeTeam(tA, tA.schuetzen[0].nummer, tA.schuetzen[0].name); this.figT.setzeTeam(tB, tB.torwart.nummer, tB.torwart.name);
-    this.aufnahme = new Aufnahme([...this.figL.objekte, ...this.figR.objekte, ...this.figT.objekte, ballGruppe]);
+    this.aufnahme = new Aufnahme([...this.figL.objekte, ...this.figR.objekte, ...this.figT.objekte, ballGruppe], [this.figL, this.figR, this.figT]);
     this.replay = { kamPos: new V3(), kamZiel: new V3(), t: 0, start: 0, ende: 0, pass: 0 };
     ball.ereignisHandler = (typ, st, info) => this.ballEreignis(typ, st, info);
     this.welt = { torwartPos: null, beiTrick: (s, name) => this.kiT && this.kiT.beiTrick(s, name), beiBallVerloren: () => { HUD.schiri(t('r_ballweg')); setTimeout(() => { if (this.zustand === 'anlauf') HUD.schiri(null); }, 900); }, beiSchuss: (s, info) => this.beiSchuss(s, info), beiFinte: (s) => this.kiT && this.kiT.beiFinte(s), beiWiederBall: () => { if (this.versuch && this.versuch.gkBeruehrt) this.versuch.nachschuss = true; },
