@@ -434,7 +434,7 @@ const TEXTE = {
     // Einstellungen
     einstellungen: 'Einstellungen', e_kamera: 'Kamera', k_auto: 'Automatisch', k_broadcast: 'Broadcast', k_schuetze: 'Schütze', k_torwart: 'Torhüter',
     e_zielhilfe: 'Zielhilfe einblenden', e_touch: 'Handy-Steuerung', ts_pad: 'Gamepad (Stick + Knöpfe)', ts_gesten: 'Gesten (Wischen/Tippen)', e_wiederholung: 'Wiederholung nach Toren und Paraden', e_schrift: 'Schriftgröße', e_farbenblind: 'Farbenblind-freundliche Farben',
-    e_ton: 'Lautstärke', e_qualitaet: 'Grafikqualität', e_boden: 'Hallenboden', q_niedrig: 'Niedrig', q_mittel: 'Mittel', q_hoch: 'Hoch', q_parkett: 'Parkett', q_kunststoff: 'Kunststoff (blau)',
+    e_ton: 'Lautstärke', e_qualitaet: 'Grafikqualität', e_boden: 'Hallenboden', q_niedrig: 'Niedrig', q_mittel: 'Mittel', q_hoch: 'Hoch', q_arena: 'Arena (blaugrün)', q_parkett: 'Parkett', q_kunststoff: 'Kunststoff (blau)',
     e_tasten: 'Tastenbelegung', e_taste_druecken: 'Taste drücken …', e_tutorial: 'Tutorial erneut zeigen', e_speicher_aus: 'Hinweis: Speicher nicht verfügbar – Einstellungen gelten nur für diese Sitzung.',
     a_hoch: 'Vor / Ziel hoch', a_runter: 'Zurück / Ziel tief', a_links: 'Links', a_rechts: 'Rechts', a_aktion: 'Schuss (halten) / Parade', a_finte: 'Finte / Parade',
     a_lupfer: 'Lupfer', a_zieher: 'Trick: Zieher', a_drehung: 'Trick: Drehung', a_zorro: 'Trick: Zorro', a_raus: 'Torhüter: Raus', a_kamera: 'Kamera', a_pause: 'Pause', a_tuning: 'Tuning',
@@ -548,7 +548,7 @@ const STANDARD = {
   animation: { tempo: 1.0, uebergang: 0.18, zeitlupe: 0.35, ik: true },
   kamera: { fov: 55, hoehe: 1.0, abstand: 1.0, wackeln: 0.5 },
   regeln: { schuetzen: 5, zeitlimit: 12, suddenDeath: true, strengeVorwaerts: true, torraum: true, penaltyPunkt: 5, zorroRegel: true },   // IFF 2026: Penalty 5 m vor der Mittellinie, Zorro mit mehr als einem Richtungswechsel verboten
-  grafik: { qualitaet: istMobil ? 'mittel' : 'hoch', schatten: true, spiegelung: true, boden: 'parkett', zuschauer: istMobil ? 0.55 : 0.85, fps: false },
+  grafik: { qualitaet: istMobil ? 'mittel' : 'hoch', schatten: true, spiegelung: true, boden: 'arena', look: 2, zuschauer: istMobil ? 0.55 : 0.85, fps: false },
   debug: { ballvektor: false, hitboxen: false, reichweite: false, heatmap: false, physikwerte: false }
 };
 /* Schema für das Tuning-Panel: [schlüssel, label, min, max, schritt, einheit] oder Optionen */
@@ -573,7 +573,7 @@ const TUNING_SCHEMA = [
     ['schuetzen', 'Anzahl Schützen', 1, 10, 1, ''], ['zeitlimit', 'Zeitlimit', 5, 30, 1, ' s'],
     ['suddenDeath', 'Sudden Death'], ['strengeVorwaerts', 'Strenge Vorwärtsregel'], ['torraum', 'Torhüterraum-Regel (Schütze)'], ['penaltyPunkt', 'Penaltypunkt vor der Mittellinie', 0, 8, 0.5, ' m'], ['zorroRegel', 'Zorro-Verbot beim Penalty (IFF 2026)']] },
   { g: 'grafik', titel: 'Grafik', f: [
-    ['qualitaet', 'Qualitätsstufe', ['niedrig', 'mittel', 'hoch']], ['boden', 'Hallenboden', ['parkett', 'kunststoff']], ['schatten', 'Schatten'], ['spiegelung', 'Bodenspiegelung (Stufe Hoch)'],
+    ['qualitaet', 'Qualitätsstufe', ['niedrig', 'mittel', 'hoch']], ['boden', 'Hallenboden', ['arena', 'parkett', 'kunststoff']], ['schatten', 'Schatten'], ['spiegelung', 'Bodenspiegelung (Stufe Hoch)'],
     ['zuschauer', 'Zuschauerdichte', 0, 1, 0.05, ''], ['fps', 'FPS-Anzeige']] }
 ];
 const PRESETS = {
@@ -588,7 +588,7 @@ const PRESETS = {
     regeln: { zeitlimit: 12, strengeVorwaerts: true } }
 };
 const TUNING_GRUPPEN = ['physik', 'torwart', 'schuetze', 'animation', 'kamera', 'regeln'];
-const Config = mischeTief(tief(STANDARD), (() => { const g = Speicher.lesen('fps_config_v1', null); if (!g) return {}; const o = {}; for (const k of [...TUNING_GRUPPEN, 'grafik']) if (g[k]) o[k] = g[k]; return o; })());
+const Config = mischeTief(tief(STANDARD), (() => { const g = Speicher.lesen('fps_config_v1', null); if (!g) return {}; const o = {}; for (const k of [...TUNING_GRUPPEN, 'grafik']) if (g[k]) o[k] = g[k]; if (o.grafik && o.grafik.look !== 2) { o.grafik.boden = 'arena'; o.grafik.look = 2; } return o; })());   // gespeicherte Einstellung von vor dem blaugrünen Hallenboden einmalig umstellen
 function cfgGet(pfad) { const [a, b] = pfad.split('.'); return Config[a][b]; }
 function cfgSet(pfad, w) { const [a, b] = pfad.split('.'); Config[a][b] = w; Bus.emit('config', pfad, w); configSpeichernVerzoegert(); }
 let _cfgTimer = 0;
@@ -1164,7 +1164,13 @@ function bodenTextur(W, art) {
   const H = W / 2, pxm = W / 40, [c, g] = leinwand(W, H);
   const X = x => (x + 20) * pxm, Z = z => (z + 10) * pxm, rng = zufallRng(11);
   let linie, raumTon;
-  if (art === 'kunststoff') {
+  if (art === 'arena') {
+    // Hallenbelag wie in der Videovorlage: blaugrün, breite Bahnen mit zartem Helligkeitswechsel, weiße Linien
+    g.fillStyle = '#3f7f8c'; g.fillRect(0, 0, W, H);
+    for (let x = 0, i = 0; x < W; x += 2 * pxm, i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.045)' : 'rgba(0,20,30,.05)'; g.fillRect(x, 0, 2 * pxm, H); }
+    for (let i = 0; i < W * 3; i++) { g.fillStyle = `rgba(${rng() < 0.5 ? '255,255,255' : '0,0,0'},${rng() * 0.03})`; g.fillRect(rng() * W, rng() * H, 1 + rng() * 2, 1 + rng() * 2); }
+    linie = '#f4f7f6'; raumTon = 'rgba(0,0,0,0)';
+  } else if (art === 'kunststoff') {
     g.fillStyle = '#1f58a6'; g.fillRect(0, 0, W, H);
     // verlegte Bahnen (2 m breit) mit leichtem Farbunterschied, dazu feine Körnung
     for (let x = 0, i = 0; x < W; x += 2 * pxm, i++) { g.fillStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},${0.018 + rng() * 0.02})`; g.fillRect(x, 0, 2 * pxm, H); g.fillStyle = 'rgba(0,0,0,.10)'; g.fillRect(x, 0, 1, H); }
@@ -1199,7 +1205,7 @@ function bodenTextur(W, art) {
   g.beginPath(); g.arc(X(0), Z(0), 0.18 * pxm, 0, Math.PI * 2); g.fill();
   for (const s of [-1, 1]) {
     const gl = s * TOR.x;
-    g.lineWidth = Math.max(2, TOR.linie * pxm); strich(gl, -TOR.hb, gl, TOR.hb);
+    if (art === 'arena') g.strokeStyle = '#c8202c'; g.lineWidth = Math.max(2, TOR.linie * pxm); strich(gl, -TOR.hb, gl, TOR.hb); g.strokeStyle = linie;
     g.lineWidth = Math.max(2, 0.05 * pxm);
     const tv = s * TORRAUM.vorne, th = s * TORRAUM.hinten;
     strich(tv, -TORRAUM.hz, tv, TORRAUM.hz); strich(th, -TORRAUM.hz, th, TORRAUM.hz); strich(tv, -TORRAUM.hz, th, -TORRAUM.hz); strich(tv, TORRAUM.hz, th, TORRAUM.hz);
@@ -1214,8 +1220,8 @@ function bodenTextur(W, art) {
 /** Rauheit des Bodens (Grünkanal): Fugen und Laufspuren sind matter, der Lack dazwischen glänzt. */
 function bodenRauheit(art) {
   const W = 1024, H = 512, [c, g] = leinwand(W, H), rng = zufallRng(23);
-  g.fillStyle = art === 'kunststoff' ? '#c9c9c9' : '#9a9a9a'; g.fillRect(0, 0, W, H);
-  if (art !== 'kunststoff') for (let y = 0; y < H; y += 3.6) { g.fillStyle = `rgba(${rng() < 0.5 ? '255,255,255' : '0,0,0'},${rng() * 0.10})`; g.fillRect(0, y, W, 3.6); }
+  g.fillStyle = art !== 'parkett' ? '#c9c9c9' : '#9a9a9a'; g.fillRect(0, 0, W, H);
+  if (art === 'parkett') for (let y = 0; y < H; y += 3.6) { g.fillStyle = `rgba(${rng() < 0.5 ? '255,255,255' : '0,0,0'},${rng() * 0.10})`; g.fillRect(0, y, W, 3.6); }
   // Laufspuren und stumpfe Stellen (vor den Toren und im Mittelfeld dichter)
   for (let i = 0; i < 520; i++) {
     const vorTor = rng() < 0.45, x = vorTor ? (rng() < 0.5 ? 0.12 : 0.88) * W + gauss() * 70 : rng() * W, y = H / 2 + gauss() * (vorTor ? 70 : 150);
@@ -1227,10 +1233,10 @@ function bodenRauheit(art) {
 /** Bandenelemente: weiße Platten (2 m) mit Sponsorenaufklebern, schwarzer Handlauf, Fugen. */
 function werbeTextur() {
   const [c, g] = leinwand(2048, 128), w = 2048 / FIKTIVE_WERBUNG.length;
-  g.fillStyle = '#f3f3ef'; g.fillRect(0, 0, 2048, 128);
-  FIKTIVE_WERBUNG.forEach(([txt, bg, fg], i) => {
-    g.fillStyle = bg; g.beginPath(); g.roundRect(i * w + 14, 26, w - 28, 80, 6); g.fill();
-    g.fillStyle = fg; g.font = '900 46px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, i * w + w / 2, 68, w - 52);
+  g.fillStyle = '#0d1115'; g.fillRect(0, 0, 2048, 128);
+  FIKTIVE_WERBUNG.forEach(([txt], i) => {
+    if (i % 3 === 1) { g.fillStyle = '#4fe0c4'; g.beginPath(); g.moveTo(i * w + 22, 26); g.lineTo(i * w + w, 26); g.lineTo(i * w + w - 22, 108); g.lineTo(i * w, 108); g.fill(); }
+    g.fillStyle = i % 3 === 1 ? '#0d1115' : '#f4f7f6'; g.font = '900 46px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, i * w + w / 2, 68, w - 52);
     g.fillStyle = 'rgba(0,0,0,.30)'; g.fillRect(i * w, 0, 2, 128); g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(i * w + 2, 0, 1, 128);
   });
   g.fillStyle = '#15171b'; g.fillRect(0, 0, 2048, 13);                                   // Handlauf
@@ -1319,7 +1325,7 @@ class Netz {
     this.pos = new Float32Array(rest);
     const geo = new THREE.BufferGeometry(); this.attr = new THREE.BufferAttribute(this.pos, 3); this.attr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', this.attr); geo.setIndex(segs);
-    this.mesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xf4f4f4, transparent: true, opacity: 0.72 }));
+    this.mesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x10151b, transparent: true, opacity: 0.85 }));
     this.mesh.frustumCulled = false; this.energie = 0;
   }
   /** Impuls an Punkt p in Richtung d (Einheitsvektor) */
@@ -1350,6 +1356,7 @@ function torMesh() {
     const len = c.a.distanceTo(c.b); const cyl = new THREE.Mesh(new THREE.CylinderGeometry(TOR.rr, TOR.rr, len, 12), mat);
     cyl.position.lerpVectors(c.a, c.b, 0.5); cyl.quaternion.setFromUnitVectors(new V3(0, 1, 0), _a.subVectors(c.b, c.a).normalize());
     cyl.castShadow = true; g.add(cyl);
+    for (const p of [c.a, c.b]) if (p.y < 0.1) { const f = new THREE.Mesh(new THREE.CylinderGeometry(TOR.rr * 1.25, TOR.rr * 1.3, 0.05, 12), new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.8 })); f.position.set(p.x, 0.025, p.z); g.add(f); }   // schwarze Gummifüße
     for (const p of [c.a, c.b]) { const k = new THREE.Mesh(kugel, mat); k.position.copy(p); g.add(k); }
   }
   const netz = new Netz(); g.add(netz.mesh);
@@ -1777,7 +1784,7 @@ class Halle {
   setzeBoden(art) {
     if (this.bodenArt === art) return; this.bodenArt = art;
     this._boeden ||= {}; const b = this._boeden[art] ||= { map: bodenTextur(this.aufl, art), rauh: bodenRauheit(art) };   // einmal erzeugen, dann wiederverwenden
-    this.bodenMat.map = b.map; this.bodenMat.roughnessMap = b.rauh; this.bodenMat.needsUpdate = true;
+    this.bodenMat.map = b.map; this.bodenMat.roughnessMap = b.rauh; this.bodenMat.roughness = art === 'arena' ? 0.85 : 0.62; if (this.spiegelUni.uSpiegelSt.value) this.spiegelUni.uSpiegelSt.value = art === 'arena' ? 0.4 : 1; this.bodenMat.needsUpdate = true;
   }
   /** LED-Band kurz in einer Farbe pulsieren lassen (z. B. Teamfarbe nach einem Tor). */
   ledBlitz(farbe, dauer = 3) { this.ledFarbe.set(farbe); this.ledPuls = dauer; }
@@ -1822,7 +1829,7 @@ const _geoCache = new Map();
 const geoMerken = (key, erzeuge) => { let g = _geoCache.get(key); if (!g) _geoCache.set(key, g = erzeuge()); return g; };
 /** Aussehen eines Spielers, fest aus Name und Nummer abgeleitet (jeder Spieler sieht immer gleich aus). */
 const AUGEN_TOENE = ['#5b3a1e', '#2f6f9f', '#4f7a3e', '#6b4a2a', '#7d858e'];
-const SCHUH_FARBEN = [['#f4f4f2', '#e63946'], ['#f4f4f2', '#1d3557'], ['#1b1d22', '#ffd23f'], ['#f4f4f2', '#2a9d8f'], ['#e63946', '#f4f4f2'], ['#1f6feb', '#f4f4f2'], ['#1b1d22', '#f4f4f2'], ['#c6f135', '#1b1d22']];
+const SCHUH_FARBEN = [['#26304a', '#ff6a2b'], ['#26304a', '#f4f4f2'], ['#f4f4f2', '#e63946'], ['#f4f4f2', '#1d3557'], ['#1b1d22', '#ffd23f'], ['#f4f4f2', '#2a9d8f'], ['#e63946', '#f4f4f2'], ['#1f6feb', '#f4f4f2'], ['#1b1d22', '#f4f4f2'], ['#c6f135', '#1b1d22']];
 function aussehenVon(name, nummer) {
   let h = 2166136261; const s = String(name) + '#' + nummer; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   const r = zufallRng(h), hi = Math.floor(r() * HAUT_TOENE.length), dunkel = hi >= 3 && hi <= 5;
@@ -1861,67 +1868,95 @@ function trikotTextur(F, nummer, name, kuerzel) {
     return texturAus(c);
   });
 }
-/** Trikot des realistischen Modells: Rücken- und Brustbild (Muster, Name, Nummern, Wappen) werden in Körperkoordinaten gezeichnet
- *  und Dreieck für Dreieck auf die UV-Inseln des Modells übertragen (Vorder- oder Rückseite nach der Flächennormale).
- *  Die UVs des Modells liegen in v < 0,5; die Leinwand deckt nur diese Hälfte ab (repeat.y = 2). */
-function modellTrikotTextur(F, nummer, name, kuerzel, geo) {
-  return texMerken(['mtr', F.primaer, F.sekundaer, F.muster + (F.gepolstert ? '+' : ''), nummer, name, kuerzel, texSkala()].join('|'), () => {
-    const X0 = -0.37, X1 = 0.37, Y0 = 0.94, Y1 = 1.6, DW = 512, DH = Math.round(DW * (Y1 - Y0) / (X1 - X0)), kx = DW / (X1 - X0);
-    const P = F.primaer, S = F.sekundaer, tf = textFarbe(P), rand = farbAbstand(tf, S) > 150 ? S : (helligkeit(P) > 0.5 ? '#000' : '#fff');
-    const py = y => (Y1 - y) * kx;
-    const grund = (g, hinten) => {
-      g.fillStyle = P; g.fillRect(0, 0, DW, DH); g.fillStyle = S;
-      if (F.muster === 'streifen') for (let i = -1; i < 8; i++) g.fillRect(i * DW / 7 + 18, 0, 22, DH);
-      else if (F.muster === 'schaerpe') { g.beginPath(); const o = hinten ? DW : 0, r = hinten ? -1 : 1; g.moveTo(o + r * 60, 0); g.lineTo(o + r * 170, 0); g.lineTo(o + r * (DW - 60), DH); g.lineTo(o + r * (DW - 170), DH); g.closePath(); g.fill(); }
-      else if (F.muster === 'verlauf') { const gr = g.createLinearGradient(0, 0, 0, DH); gr.addColorStop(0, P); gr.addColorStop(1, S); g.fillStyle = gr; g.fillRect(0, 0, DW, DH); }
-      if (!F.gepolstert) { g.fillStyle = S; g.fillRect(0, py(0.995), DW, DH); }                                             // Saumbündchen
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    };
-    const feld = (g, x, y, w, h) => { if (F.muster === 'uni') return; g.fillStyle = P; g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, 10); g.fill(); };
-    // Rücken (von hinten gesehen: rechts im Bild = −x des Körpers)
-    const [ch, gh] = leinwand(DW, DH); grund(gh, true);
-    const nm = String(name || '').trim().split(' ').pop().toUpperCase().slice(0, 13), mx = DW / 2;
-    feld(gh, mx, py(1.3), 0.3 * kx, 0.34 * kx);
-    gh.font = `800 ${Math.round(0.052 * kx)}px system-ui,Arial,sans-serif`; gh.fillStyle = tf; gh.fillText(nm, mx, py(1.462), 0.3 * kx);
-    gh.font = `900 ${Math.round(0.2 * kx)}px system-ui,Arial,sans-serif`; gh.lineWidth = 0.012 * kx; gh.strokeStyle = rand; gh.strokeText(String(nummer), mx, py(1.295)); gh.fillText(String(nummer), mx, py(1.295));
-    // Brust (von vorn gesehen: rechts im Bild = +x, die linke Brust des Spielers): kleine Nummer links am Körper, Wappen rechts
-    const [cv, gv] = leinwand(DW, DH); grund(gv, false);
-    const bx = x => (x - X0) * kx;
-    feld(gv, bx(0.085), py(1.37), 0.1 * kx, 0.09 * kx);
-    gv.font = `900 ${Math.round(0.07 * kx)}px system-ui,Arial,sans-serif`; gv.lineWidth = 0.006 * kx; gv.strokeStyle = rand; gv.fillStyle = tf; gv.strokeText(String(nummer), bx(0.085), py(1.367)); gv.fillText(String(nummer), bx(0.085), py(1.367));
-    gv.fillStyle = S; gv.beginPath(); gv.arc(bx(-0.085), py(1.375), 0.033 * kx, 0, 7); gv.fill(); gv.fillStyle = P; gv.beginPath(); gv.arc(bx(-0.085), py(1.375), 0.026 * kx, 0, 7); gv.fill();
-    gv.fillStyle = tf; gv.font = `900 ${Math.round(0.02 * kx)}px system-ui,Arial,sans-serif`; gv.fillText(String(kuerzel || '').slice(0, 3), bx(-0.085), py(1.373));
-    // Übertragen auf die UV-Inseln
-    const k = texSkala(), TW = Math.round(1024 * k), TH = Math.round(512 * k), [c, g] = leinwand(TW, TH);
-    g.fillStyle = P; g.fillRect(0, 0, TW, TH);
-    // Körperbereiche mit Aufdruck [x von, x bis, y von, y bis] (Rücken: Name und Nummer; Brust: Nummer und Wappen)
-    const uni = F.muster === 'uni', INH = [[-0.17, 0.17, 1.12, 1.5]], INV = [[0.02, 0.15, 1.31, 1.43], [-0.13, -0.04, 1.33, 1.42]];
-    const pos = geo.attributes.position, uv = geo.attributes.uv, idx = geo.index, n = idx ? idx.count : pos.count;
-    const a = new V3(), b = new V3(), d = new V3(), e1 = new V3(), e2 = new V3();
-    for (let i = 0; i < n; i += 3) {
-      const i0 = idx ? idx.getX(i) : i, i1 = idx ? idx.getX(i + 1) : i + 1, i2 = idx ? idx.getX(i + 2) : i + 2;
-      a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); d.fromBufferAttribute(pos, i2);
-      if (Math.max(a.y, b.y, d.y) < Y0 + 0.01) continue;
-      e1.subVectors(b, a).cross(e2.subVectors(d, a)); const ax = Math.abs(e1.x), ay = Math.abs(e1.y), az = Math.abs(e1.z);
-      // Nur Vorder- und Rückseite des Rumpfs bekommen Muster und Aufdruck; Ärmel, Schultern und Seiten bleiben in der Grundfarbe (Seiteneinsätze)
-      if (az < Math.max(ax, ay) * 0.8 || Math.max(Math.abs(a.x), Math.abs(b.x), Math.abs(d.x)) > 0.2) continue;
-      const hinten = e1.z < 0;
-      // Einfarbig: nur Dreiecke mit Aufdruck oder Saum übertragen, der Rest ist schon Grundfarbe (spart rund vier Fünftel der Zeit)
-      if (uni && Math.min(a.y, b.y, d.y) > 1.005) { const lx = Math.min(a.x, b.x, d.x), hx = Math.max(a.x, b.x, d.x), ly = Math.min(a.y, b.y, d.y), hy = Math.max(a.y, b.y, d.y);
-        if (!(hinten ? INH : INV).some(r => hx > r[0] && lx < r[1] && hy > r[2] && ly < r[3])) continue; }
-      const dx = hinten ? p => (X1 - p.x) * kx : p => (p.x - X0) * kx, dy = p => (Y1 - p.y) * kx;
-      const s0x = dx(a), s0y = dy(a), s1x = dx(b) - s0x, s1y = dy(b) - s0y, s2x = dx(d) - s0x, s2y = dy(d) - s0y;
-      const det = s1x * s2y - s2x * s1y; if (Math.abs(det) < 0.5) continue;
-      const t0x = uv.getX(i0) * TW, t0y = uv.getY(i0) * TW, t1x = uv.getX(i1) * TW - t0x, t1y = uv.getY(i1) * TW - t0y, t2x = uv.getX(i2) * TW - t0x, t2y = uv.getY(i2) * TW - t0y;
-      // Affine Abbildung Körperbild → Textur
-      const A = (t1x * s2y - t2x * s1y) / det, C = (t2x * s1x - t1x * s2x) / det, B = (t1y * s2y - t2y * s1y) / det, D = (t2y * s1x - t1y * s2x) / det;
-      const E = t0x - A * s0x - C * s0y, Fy = t0y - B * s0x - D * s0y;
-      // Dreieck um 1 px aufgeweitet (keine Nähte zwischen Dreiecken)
-      const mxu = t0x + (t1x + t2x) / 3, myu = t0y + (t1y + t2y) / 3, auf = (x, y) => { const l = Math.hypot(x - mxu, y - myu) || 1; return [x + (x - mxu) / l, y + (y - myu) / l]; };
-      g.save(); g.beginPath(); g.moveTo(...auf(t0x, t0y)); g.lineTo(...auf(t0x + t1x, t0y + t1y)); g.lineTo(...auf(t0x + t2x, t0y + t2y)); g.closePath(); g.clip();
-      g.setTransform(A, B, C, D, E, Fy); g.drawImage(hinten ? ch : cv, 0, 0); g.restore();
+/** Trikot des realistischen Modells: Schnittbild in Körperkoordinaten (Ruhehaltung), linke Hälfte = Vorderseite, rechte Hälfte = Rücken.
+ *  Der Shader (trikotShader) projiziert es direkt auf den Körper – scharfe Nähte und Nummern, unabhängig von den UV-Inseln des Modells.
+ *  Feldspieler: dunkle Seitenteile, Ziernähte, Raglan, Bündchen; Torhüter: farbiger V-Sattel mit Paspeln, weißer Rumpf, dunkle Ärmel, spitzer Saum. */
+const TR = { X0: -0.37, X1: 0.37, Y0: 0.9, Y1: 1.6 };
+function mischeFarbe(a, b, t) { const x = hexZuRgb(a), y = hexZuRgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+function modellTrikotTextur(F, nummer, name, kuerzel) {
+  return texMerken(['mtr2', F.primaer, F.sekundaer, F.muster + (F.gepolstert ? '+' : ''), nummer, name, kuerzel, texSkala()].join('|'), () => {
+    const DW = Math.round(1024 * texSkala()), kx = DW / (TR.X1 - TR.X0), DH = Math.round(kx * (TR.Y1 - TR.Y0)), [c, g] = leinwand(DW * 2, DH), P = F.primaer, S = F.sekundaer, tf = textFarbe(P);
+    const hell = helligkeit(P), rand = farbAbstand(tf, S) > 150 && farbAbstand(P, S) > 90 ? S : (hell > 0.5 ? '#000' : '#fff'), seite = mischeFarbe(P, hell > 0.12 ? '#05070d' : '#ffffff', hell > 0.8 ? 0.16 : 0.42), paspel = farbAbstand(P, S) > 120 ? S : mischeFarbe(P, '#ffffff', 0.6);
+    const nm = String(name || '').trim().split(' ').pop().toUpperCase().slice(0, 13), nr = String(nummer), schrift = (gw, h) => `${gw} ${Math.round(h * kx)}px "Arial Black",system-ui,Arial,sans-serif`;
+    for (const hinten of [false, true]) {
+      g.save(); g.beginPath(); g.rect(hinten ? DW : 0, 0, DW, DH); g.clip(); g.translate((hinten ? DW : 0) + DW / 2, 0);
+      const X = x => x * kx, Y = y => (TR.Y1 - y) * kx, linie = (f, b, zug) => { g.strokeStyle = f; g.lineWidth = b * kx; g.beginPath(); zug(); g.stroke(); };
+      const text = (t, x, y, h, f, r, dicke, breit, kursiv) => { g.save(); g.translate(X(x), Y(y)); if (kursiv) g.transform(1, 0, -0.14, 1, 0, 0); g.font = schrift(900, h); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if (r) { g.strokeStyle = r; g.lineWidth = dicke * kx; g.strokeText(t, 0, 0, X(breit)); } g.fillStyle = f; g.fillText(t, 0, 0, X(breit)); g.restore(); };
+      const wappen = (x, y, k) => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(X(x - k), Y(y + k)); g.quadraticCurveTo(X(x), Y(y + k * 1.25), X(x + k), Y(y + k)); g.lineTo(X(x + k * 0.9), Y(y - k * 0.3)); g.quadraticCurveTo(X(x + k * 0.5), Y(y - k), X(x), Y(y - k * 1.35)); g.quadraticCurveTo(X(x - k * 0.5), Y(y - k), X(x - k * 0.9), Y(y - k * 0.3)); g.closePath(); g.fill(); g.strokeStyle = S === '#ffffff' ? '#1c2233' : S; g.lineWidth = 0.005 * kx; g.stroke(); text(String(kuerzel || '').slice(0, 3), x, y, k * 0.8, '#1c2233', null, 0, k * 1.6); };
+      if (F.gepolstert) {
+        const dunkel = '#1c2233', weiss = hell > 0.85 ? '#d9dee6' : '#f3f3f0', gold = farbAbstand(P, '#f0a024') > 160 ? '#f0a024' : '#ffffff';
+        g.fillStyle = weiss; g.fillRect(-DW, 0, DW * 2, DH);
+        for (const s of [-1, 1]) { g.fillStyle = 'rgba(28,34,51,.12)'; g.beginPath(); g.moveTo(X(s * 0.15), Y(1.32)); g.quadraticCurveTo(X(s * 0.12), Y(1.15), X(s * 0.16), Y(0.9)); g.lineTo(X(s * 0.4), Y(0.9)); g.lineTo(X(s * 0.4), Y(1.32)); g.fill(); }
+        // V-Sattel über Schultern und Brust
+        const sattel = (d) => { g.beginPath(); g.moveTo(X(-0.4), Y(1.7)); g.lineTo(X(-0.4), Y(1.4 - d)); g.lineTo(X(-0.2), Y(1.385 - d)); g.quadraticCurveTo(X(-0.1), Y(1.36 - d), 0, Y((hinten ? 1.36 : 1.3) - d)); g.quadraticCurveTo(X(0.1), Y(1.36 - d), X(0.2), Y(1.385 - d)); g.lineTo(X(0.4), Y(1.4 - d)); g.lineTo(X(0.4), Y(1.7)); g.closePath(); g.fill(); };
+        g.fillStyle = dunkel; sattel(0.02); g.fillStyle = gold; sattel(0.013); g.fillStyle = P; sattel(0);
+        // dunkle Ärmel mit Streifen
+        for (const s of [-1, 1]) { g.fillStyle = dunkel; g.beginPath(); g.moveTo(X(s * 0.2), Y(1.6)); g.quadraticCurveTo(X(s * 0.165), Y(1.45), X(s * 0.175), Y(1.31)); g.lineTo(X(s * 0.22), Y(1.2)); g.lineTo(X(s * 0.45), Y(1.2)); g.lineTo(X(s * 0.45), Y(1.6)); g.closePath(); g.fill();
+        }
+        // spitzer Saum, darunter Hosenfarbe
+        const saum = (d) => { g.beginPath(); g.moveTo(X(-0.4), Y(1.04 + d)); g.lineTo(X(-0.17), Y(1.02 + d)); g.quadraticCurveTo(X(-0.06), Y(1.0 + d), 0, Y(0.955 + d)); g.quadraticCurveTo(X(0.06), Y(1.0 + d), X(0.17), Y(1.02 + d)); g.lineTo(X(0.4), Y(1.04 + d)); g.lineTo(X(0.4), Y(0.8)); g.lineTo(X(-0.4), Y(0.8)); g.closePath(); g.fill(); };
+        g.fillStyle = P; saum(0.026); g.fillStyle = gold; saum(0.012); g.fillStyle = dunkel; saum(0);
+        if (hinten) { text(nm, 0, 1.43, 0.05, tf, null, 0, 0.27); text(nr, 0, 1.2, 0.2, dunkel, null, 0, 0.27, true); }
+        else { wappen(0.075, 1.405, 0.03); g.fillStyle = '#fff'; g.beginPath(); g.arc(X(-0.075), Y(1.405), X(0.026), 0, 7); g.fill(); g.fillStyle = P; for (const [x, y] of [[-0.085, 1.413], [-0.066, 1.413], [-0.0755, 1.397]]) { g.beginPath(); g.arc(X(x), Y(y), X(0.0055), 0, 7); g.fill(); }
+          text('KLICKBALL', 0, 1.225, 0.045, dunkel, null, 0, 0.25); text(nr, 0, 1.155, 0.07, dunkel, null, 0, 0.12, true); }
+      } else {
+        g.fillStyle = P; g.fillRect(-DW, 0, DW * 2, DH); g.fillStyle = S;
+        if (F.muster === 'streifen') for (let i = -4; i <= 4; i++) g.fillRect(X(i * 0.075 - 0.011), 0, X(0.022), DH);
+        else if (F.muster === 'schaerpe') { const r = hinten ? -1 : 1; g.beginPath(); g.moveTo(X(-0.22 * r), Y(1.56)); g.lineTo(X(-0.1 * r), Y(1.56)); g.lineTo(X(0.22 * r), Y(1.0)); g.lineTo(X(0.1 * r), Y(1.0)); g.fill(); }
+        else if (F.muster === 'verlauf') { const gr = g.createLinearGradient(0, Y(1.35), 0, Y(0.95)); gr.addColorStop(0, P); gr.addColorStop(1, S); g.fillStyle = gr; g.fillRect(-DW, Y(1.35), DW * 2, DH); }
+        for (const s of [-1, 1]) {
+          const kante = () => { g.moveTo(X(s * 0.185), Y(1.36)); g.bezierCurveTo(X(s * 0.145), Y(1.27), X(s * 0.125), Y(1.18), X(s * 0.142), Y(0.9)); };
+          g.fillStyle = seite; g.beginPath(); kante(); g.lineTo(X(s * 0.24), Y(0.9)); g.lineTo(X(s * 0.24), Y(1.3)); g.closePath(); g.fill(); linie(paspel, 0.0045, kante);
+          linie(paspel, 0.0045, () => { g.moveTo(X(s * 0.075), Y(1.57)); g.quadraticCurveTo(X(s * 0.13), Y(1.47), X(s * 0.185), Y(1.36)); });        // Raglannaht
+          linie(seite, 0.026, () => { g.moveTo(X(s * 0.285), Y(1.22)); g.lineTo(X(s * 0.375), Y(1.36)); }); linie(paspel, 0.0045, () => { g.moveTo(X(s * 0.27), Y(1.225)); g.lineTo(X(s * 0.36), Y(1.37)); });   // Ärmelbund
+        }
+        g.fillStyle = seite; g.fillRect(-DW, Y(1.6), DW * 2, X(0.045)); linie(paspel, 0.004, () => { g.moveTo(-DW, Y(1.555)); g.lineTo(DW, Y(1.555)); });      // Kragen
+        linie(paspel, 0.005, () => { g.moveTo(-DW, Y(0.99)); g.lineTo(DW, Y(0.99)); });
+        const feld = (x, y, w, h) => { if (F.muster === 'uni') return; g.fillStyle = P; g.beginPath(); g.roundRect(X(x - w / 2), Y(y + h / 2), X(w), X(h), 10); g.fill(); };
+        if (hinten) { feld(0, 1.32, 0.25, 0.32); text(nm, 0, 1.462, 0.045, tf, null, 0, 0.24); text(nr, 0, 1.3, 0.25, tf, rand, 0.012, 0.25, true); }
+        else { feld(0.0, 1.215, 0.17, 0.12); feld(0.075, 1.4, 0.09, 0.09); wappen(0.075, 1.405, 0.026); text(nr, 0, 1.215, 0.1, tf, rand, 0.007, 0.16, true); }
+      }
+      g.restore();
     }
-    const tx = texturAus(c); tx.flipY = false; tx.repeat.set(1, 2); return tx;
+    const tx = texturAus(c); tx.anisotropy = 8; return tx;
+  });
+}
+/** Ruheposition und Ruhenormale der Punkte an den Fragment-Shader geben (für Aufdrucke in Körperkoordinaten). */
+function ruheVaryings(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRuhe; varying vec3 vRuheN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRuhe = position; vRuheN = normal;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRuhe; varying vec3 vRuheN;');
+}
+function trikotShader(m, tw) {
+  if (tw) m.userData.ein = { value: new THREE.Color('#ffffff') };
+  m.onBeforeCompile = (sh) => { ruheVaryings(sh); if (tw) { sh.uniforms.uEin = m.userData.ein; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uEin;'); }
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+      { vec2 q = vec2((vRuhe.x + 0.37) / 0.74, (vRuhe.y - 0.9) / 0.7);
+        vec4 vo = texture2D(map, vec2(clamp(q.x, 0.004, 0.996) * 0.5, q.y)), hi = texture2D(map, vec2(clamp(1.0 - q.x, 0.004, 0.996) * 0.5 + 0.5, q.y));
+        diffuseColor *= mix(hi, vo, step(0.0, vRuheN.z)); }
+      #endif` + (tw ? `
+      { vec3 n = normalize(vRuheN); float w = abs(atan(n.z, dot(n.xy, vec2(sign(vRuhe.x) * 0.64, 0.77)))), k = fwidth(w) + 1e-4, an = step(0.235, abs(vRuhe.x));   // Außenstreifen am Oberarm, setzt sich auf dem Unterarm fort
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88), an * (1.0 - smoothstep(0.4 - k, 0.4 + k, w))); diffuseColor.rgb = mix(diffuseColor.rgb, uEin, an * (1.0 - smoothstep(0.22 - k, 0.22 + k, w))); }` : '')); };
+  m.customProgramCacheKey = () => 'trikot' + (tw ? 'Tw' : '');
+}
+/** Hose: seitlicher Einsatz mit Paspel (Winkel um die Beinachse in der Ruhehaltung). */
+function hosenShader(m, breite, oben) {
+  m.userData.ein = { value: new THREE.Color('#ffffff') }; m.userData.pas = { value: new THREE.Color('#ffffff') };
+  m.onBeforeCompile = (sh) => { ruheVaryings(sh); sh.uniforms.uEin = m.userData.ein; sh.uniforms.uPas = m.userData.pas; sh.uniforms.uBr = { value: breite }; sh.uniforms.uOben = { value: oben };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uEin; uniform vec3 uPas; uniform float uBr; uniform float uOben;').replace('#include <map_fragment>', `#include <map_fragment>
+      if (vRuhe.y > uOben) discard;
+      { float w = abs(atan(vRuhe.z - 0.02, max(abs(vRuhe.x) - 0.07, 0.001))) - uBr * (1.0 + 2.0 * max(0.0, 0.92 - vRuhe.y)); float k = fwidth(w) + 1e-4;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uPas, 1.0 - smoothstep(0.075 - k, 0.075 + k, w)); diffuseColor.rgb = mix(diffuseColor.rgb, uEin, 1.0 - smoothstep(-k, k, w)); }`); };
+}
+/** Hallenschuhe umfärben: Obermaterial, Seitenteile/Sohlenrand und Markenzeichen der Vorlagetextur ersetzen. */
+function modellSchuhTextur(vorlage, basis, akzent, socke) {
+  return texMerken(['msch', basis, akzent, socke].join('|'), () => {
+    const N = 512, [c, g] = leinwand(N, N); g.drawImage(vorlage.image, 0, 0, N, N); const D = g.getImageData(0, 0, N, N), d = D.data, a = hexZuRgb(basis), b = hexZuRgb(akzent), L = [[150, 270], [160, 520], [285, 745], [330, 800]];
+    const kante = y => { for (let k = 0; k < L.length - 1; k++) if (y <= L[k + 1][1]) return mix(L[k][0], L[k + 1][0], klemme((y - L[k][1]) / (L[k + 1][1] - L[k][1]), 0, 1)); return 400; };
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 4, x = i / N * 800, y = j / N * 800; if (x > 605 && y > 675) { const so = hexZuRgb(socke), h = klemme((d[o] + d[o + 1] + d[o + 2]) / 480, 0.75, 1.1); for (let q = 0; q < 3; q++) d[o + q] = klemme(so[q] * h, 0, 255); continue; }   // Stutzen am Knöchel
+      const R = d[o], G = d[o + 1], B = d[o + 2], aussen = y > 215 && Math.min(x, 800 - x) < kante(y), logo = x > 365 && x < 405 && y > 635 && y < 668;
+      if (y < 215 ? B < R + 25 && !(R > 120 && R > B + 40) : !(B > R + 22 || aussen || logo)) continue;
+      const h = logo ? 0.85 : klemme(0.55 + (0.3 * R + 0.59 * G + 0.11 * B) / 255 * 1.5, 0.5, 1.35), f = aussen || y < 215 ? b : a; d[o] = klemme(f[0] * h, 0, 255); d[o + 1] = klemme(f[1] * h, 0, 255); d[o + 2] = klemme(f[2] * h, 0, 255); }
+    g.putImageData(D, 0, 0); const t = texturAus(c); t.flipY = false; t.wrapS = vorlage.wrapS; t.wrapT = vorlage.wrapT; return t;
   });
 }
 /** Ärmel: u um den Arm, v vom Ärmelende (0) bis zur Schulter (1). */
@@ -1946,11 +1981,13 @@ function hoseTextur(farbe, akzent, gepolstert) {
     return texturAus(c);
   });
 }
-/** Stutzen: Teamfarbe mit zwei Ringeln unter dem Knie und feiner Rippung. */
-function stutzenTextur(farbe, ringel) {
-  return texMerken(['st', farbe, ringel].join('|'), () => {
+/** Stutzenfarben wie in der Videovorlage: dunkles Trikot → weiße Stutzen, sonst dunkelblaue mit weiß-goldenen Ringeln. */
+function stutzenFarben(P) { return helligkeit(P) < 0.27 ? ['#f1f2f0', P, mischeFarbe(P, '#ffffff', 0.45)] : ['#1c2233', '#f4f4f1', farbAbstand(P, '#e2b45c') > 150 ? '#e2b45c' : P]; }
+/** Stutzen: Grundfarbe mit zwei doppelten Ringeln unter dem Knie und feiner Rippung. */
+function stutzenTextur(farbe, ringel, ringel2 = ringel) {
+  return texMerken(['st', farbe, ringel, ringel2].join('|'), () => {
     const [c, g] = leinwand(64, 128); g.fillStyle = farbe; g.fillRect(0, 0, 64, 128);
-    g.fillStyle = ringel; g.fillRect(0, 10, 64, 9); g.fillRect(0, 25, 64, 5);
+    for (const y of [12, 32]) { g.fillStyle = ringel; g.fillRect(0, y, 64, 6); g.fillStyle = ringel2; g.fillRect(0, y + 7, 64, 4); }
     g.fillStyle = 'rgba(0,0,0,.10)'; for (let x = 0; x < 64; x += 4) g.fillRect(x, 0, 1, 128);
     g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, 0, 64, 4);
     return texturAus(c);
@@ -1973,17 +2010,16 @@ function schuhTextur(basis, akzent) {
 }
 /** Schaft: v von der Kelle (0) zum Griffende (1) – Karbon, Grafikband in Teamfarbe, Griffband. */
 function schaftTextur(farbe) {
-  return texMerken('sf|' + farbe, () => {
-    const W = 64, H = 512, [c, g] = leinwand(W, H), Y = v => (1 - v) * H;
-    g.fillStyle = '#1b1d22'; g.fillRect(0, 0, W, H);
-    g.globalAlpha = 0.14; g.strokeStyle = '#8a8f99'; g.lineWidth = 1; for (let i = -H; i < W + H; i += 5) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + H, H); g.stroke(); g.beginPath(); g.moveTo(i, H); g.lineTo(i + H, 0); g.stroke(); } g.globalAlpha = 1;
-    g.fillStyle = farbe; g.fillRect(0, Y(0.5), W, Y(0.16) - Y(0.5));
-    g.fillStyle = textFarbe(farbe) === '#fff' ? '#ffffff' : '#101114'; g.fillRect(0, Y(0.5), W, 5); g.fillRect(0, Y(0.16) - 5, W, 5);
-    g.save(); g.translate(W / 2, Y(0.33)); g.rotate(-Math.PI / 2); g.font = '900 30px system-ui,Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('KLICKBALL', 0, 2); g.restore();
-    g.fillStyle = '#34373e'; g.fillRect(0, Y(0.075), W, Y(0) - Y(0.075));                                   // Muffe zur Kelle
-    g.fillStyle = '#0f1013'; g.fillRect(0, 0, W, Y(0.69));                                                   // Griffband
-    g.strokeStyle = 'rgba(255,255,255,.13)'; g.lineWidth = 2; for (let y = -40; y < Y(0.69); y += 13) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y + 22); g.stroke(); }
-    g.fillStyle = '#e9e9e4'; g.fillRect(0, Y(0.69), W, 4);
+  return texMerken('sf2|' + farbe, () => {
+    const W = 64, H = 1024, [c, g] = leinwand(W, H), Y = v => (1 - v) * H, ton = helligkeit(farbe) < 0.2 || helligkeit(farbe) > 0.8 ? '#4fd8c8' : mischeFarbe(farbe, '#ffffff', 0.2);
+    g.fillStyle = '#14171c'; g.fillRect(0, 0, W, H);
+    for (let y = Y(0.5), k = 0; y < Y(0.09); y += 30, k++) { g.fillStyle = k % 3 === 2 ? '#e9ecea' : ton; for (const o of [-W, 0, W]) { g.beginPath(); g.moveTo(o, y); g.lineTo(o + W * 0.75, y + 24); g.lineTo(o + W * 0.75, y + 34); g.lineTo(o, y + 10); g.fill(); } }   // Splittermuster im unteren Teil
+    g.fillStyle = '#eef0ee'; g.fillRect(0, Y(0.69), W, Y(0.5) - Y(0.69)); g.fillStyle = ton; g.fillRect(0, Y(0.5) - 8, W, 8);
+    g.save(); g.translate(W / 2, Y(0.595)); g.rotate(-Math.PI / 2); g.fillStyle = '#14171c'; g.font = '900 30px system-ui,Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('KLICKBALL', 0, 2, 170); g.restore();
+    g.fillStyle = '#eef0ee'; g.fillRect(0, Y(0.075), W, Y(0) - Y(0.075));                                   // Muffe zur Kelle
+    g.fillStyle = '#e9ebe8'; g.fillRect(0, 0, W, Y(0.69));                                                   // weißes Griffband
+    g.strokeStyle = 'rgba(20,25,35,.28)'; g.lineWidth = 3; for (let y = -40; y < Y(0.69) - 22; y += 24) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y + 22); g.stroke(); }
+    g.fillStyle = '#14171c'; g.fillRect(0, 0, W, 24); g.fillRect(0, Y(0.69) - 3, W, 6);
     return texturAus(c);
   });
 }
@@ -2282,21 +2318,22 @@ function nahtGlaetten(g, ringe, seg, start = 0) {
   }
 }
 /* Torhütermaske: Öffnung als Superellipse in Blickrichtungs-Koordinaten (nx, ny) */
-const MASKE = { R: 0.132, bx: 0.6, by: 0.5, my: -0.07 };
+const MASKE = { R: 0.132, bx: 0.58, by: 0.41, my: -0.15 };   // Eishockey-Form: hohe Stirn, Gitter vor Augen bis Mund, geschlossenes Kinn
 const maskeOffen = (nx, ny) => Math.pow(Math.abs(nx) / MASKE.bx, 4) + Math.pow(Math.abs(ny - MASKE.my) / MASKE.by, 4) < 1;
 const maskeRand = (ny) => MASKE.bx * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(ny - MASKE.my) / MASKE.by, 4)), 0.25);
 function maskePunkt(nx, ny, hinten, plus = 0) {
   const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)) * (hinten ? -1 : 1), R = MASKE.R + plus;
-  let x = nx * R * 0.93, y = ny * R * 1.1, z = nz * R * (nz < 0 ? 1.1 : 1.02);
+  let x = nx * R * 0.89, y = ny * R * 1.1, z = nz * R * (nz < 0 ? 1.12 : 1.04);
   if (ny < -0.35) { const u = (-ny - 0.35) / 0.65; x *= 1 - 0.28 * u; if (nz > 0) z += 0.03 * u * nz; else z *= 1 - 0.2 * u; }    // Kinnschale läuft nach vorn aus
   return [x, y, z];
 }
 /** Schale der Maske (Kugelgitter mit ausgesparter Gesichtsöffnung, unten zum Hals offen). */
 function maskenSchale() {
-  const nu = 44, nv = 30, pos = [], uv = [], idx = [], id = [];
+  const nu = 72, nv = 48, pos = [], uv = [], idx = [], id = [];
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
     const th = j / nv * Math.PI * 0.9, ph = i / nu * Math.PI * 2, ny = Math.cos(th), nx = -Math.cos(ph) * Math.sin(th), nz = Math.sin(ph) * Math.sin(th);
-    const p = maskePunkt(nx, ny, nz < 0); pos.push(p[0], p[1], p[2]); uv.push(i / nu, 1 - th / Math.PI); id.push([nx, ny, nz]);
+    const p = maskePunkt(nx, ny, nz < 0); pos.push(p[0], p[1], p[2]); const u0 = p[0] / (MASKE.R * 1.8) + 0.5, unten = glatt((-0.25 * MASKE.R - p[1]) / (0.3 * MASKE.R)) * glatt((Math.abs(p[0]) - 0.25 * MASKE.R) / (0.3 * MASKE.R));   // unterhalb der Ohren reines Weiß
+    uv.push(mix(u0, p[0] < 0 ? 0.01 : 0.99, unten), Math.atan2(p[1] + MASKE.R * 1.12, p[2]) / Math.PI); id.push([nx, ny, nz]);
   }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
     const a = j * (nu + 1) + i, b = a + nu + 1, m = [0, 1, 2].map(k => (id[a][k] + id[a + 1][k] + id[b][k] + id[b + 1][k]) / 4);
@@ -2305,23 +2342,48 @@ function maskenSchale() {
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+/** Aufdruck auf den Helmseiten: Schalenausschnitt je Seite mit eigener Abwicklung, damit Nummer und Name unverzerrt lesbar sind. */
+function maskenAufdruck() {
+  const teile = []; for (const s of [-1, 1]) {
+    const g = new THREE.PlaneGeometry(1, 1, 14, 10), P = g.attributes.position, uv = g.attributes.uv, n = new V3();
+    for (let i = 0; i < P.count; i++) { const a = P.getX(i), b = P.getY(i); n.set(s, 0.02 + b * 0.85, -0.3 - s * a * 1.25).normalize(); const q = maskePunkt(n.x, n.y, n.z < 0, 0.0016); P.setXYZ(i, q[0], q[1], q[2]); uv.setXY(i, a + 0.5, b + 0.5); }
+    g.computeVertexNormals(); teile.push(g);
+  }
+  return verbinde(teile);
+}
+function maskenAufdruckTextur(nummer, name) {
+  return texMerken(['hz', nummer, name].join('|'), () => {
+    const [c, g] = leinwand(256, 180), nm = String(name || '').trim().split(' ').pop().toUpperCase().slice(0, 12); g.fillStyle = '#15181d'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.save(); g.translate(128, 66); g.transform(1, 0, -0.18, 1, 0, 0); g.font = '900 100px "Arial Black",system-ui,Arial,sans-serif'; g.fillText(String(nummer), 0, 0, 150); g.restore();
+    g.font = '900 34px "Arial Black",system-ui,Arial,sans-serif'; g.fillText(nm, 128, 146, 220); const t = texturAus(c); t.anisotropy = 8; return t;
+  });
+}
 /** Gitter der Maske: waagerechte und senkrechte Stäbe, vorgewölbt, dazu der Rahmen um die Öffnung. */
 function maskenGitter() {
   const rohr = (pts, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new V3(...p))), Math.max(6, pts.length * 2), r, 6, false);
   const woelb = (nx, ny) => 0.004 + 0.02 * (1 - Math.pow(Math.abs(nx) / Math.max(0.05, maskeRand(ny)), 2)) * (1 - Math.pow(Math.abs(ny - MASKE.my) / MASKE.by, 2) * 0.5);
   const T = [];
-  for (const ny of [-0.47, -0.335, -0.2, -0.065, 0.07, 0.205, 0.34]) { const e = maskeRand(ny) * 0.985, pts = []; for (let i = 0; i <= 10; i++) { const nx = mix(-e, e, i / 10); pts.push(maskePunkt(nx, ny, false, woelb(nx, ny))); } T.push(rohr(pts, 0.0021)); }   // dünne Stahldrähte, enge Maschen
-  for (const nx of [-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42]) { const pts = []; for (let i = 0; i <= 10; i++) { const ny = mix(-0.54, 0.4, i / 10); if (Math.abs(nx) > maskeRand(ny)) continue; pts.push(maskePunkt(nx, ny, false, woelb(nx, ny))); } if (pts.length > 2) T.push(rohr(pts, 0.0021)); }
+  for (const ny of [-0.47, -0.36, -0.25, -0.14, -0.03, 0.08, 0.18]) { const e = maskeRand(ny) * 0.985, pts = []; for (let i = 0; i <= 10; i++) { const nx = mix(-e, e, i / 10); pts.push(maskePunkt(nx, ny, false, woelb(nx, ny))); } T.push(rohr(pts, 0.0025)); }   // dünne Stahldrähte, enge Maschen
+  for (const nx of [-0.44, -0.27, -0.09, 0.09, 0.27, 0.44]) { const pts = []; for (let i = 0; i <= 10; i++) { const ny = mix(-0.55, 0.25, i / 10); if (Math.abs(nx) > maskeRand(ny)) continue; pts.push(maskePunkt(nx, ny, false, woelb(nx, ny))); } if (pts.length > 2) T.push(rohr(pts, 0.0025)); }
   const rand = []; for (let i = 0; i < 40; i++) { const w = i / 40 * Math.PI * 2, c = Math.cos(w), s = Math.sin(w), nx = MASKE.bx * Math.sign(c) * Math.pow(Math.abs(c), 0.5), ny = MASKE.my + MASKE.by * Math.sign(s) * Math.pow(Math.abs(s), 0.5); rand.push(maskePunkt(nx, ny, false, 0.003)); }
-  const rahmen = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rand.map(p => new V3(...p)), true), 60, 0.0058, 6, true);
+  const rahmen = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rand.map(p => new V3(...p)), true), 80, 0.0072, 8, true);
   return { staebe: verbinde(T), rahmen };
 }
+/** Lackierung im Stil einer Eishockeymaske: weißer Grund, breiter Mittelstreifen von der Stirn bis in den Nacken, geschwungene Bänder an den Seiten,
+ *  Lüftungsschlitze. Abwicklung: u quer (0,5 = Mitte), v von vorn (0) über den Scheitel (0,5) nach hinten (1). */
 function helmTextur(farbe) {
-  return texMerken('he|' + farbe, () => {
-    const [c, g] = leinwand(256, 128); g.fillStyle = '#f1f1ee'; g.fillRect(0, 0, 256, 128);
-    g.fillStyle = farbe; for (const u of [0.25, 0.75]) g.fillRect(u * 256 - 9, 0, 18, 128); g.fillRect(0, 62, 256, 7);            // Mittelstreifen (vorn–hinten) und umlaufendes Band
-    g.fillStyle = '#23262c'; for (const u of [0.25, 0.75]) for (const dx of [-26, 26]) for (let k = 0; k < 3; k++) g.fillRect(u * 256 + dx - 5, 12 + k * 9, 10, 4);   // Lüftungsschlitze
-    return texturAus(c);
+  return texMerken('he3|' + farbe, () => {
+    const N = 1024, [c, g] = leinwand(N, N), Y = v => (1 - v) * N, X = u => u * N, gold = farbAbstand(farbe, '#f0a024') > 160 ? '#f0a024' : '#1c2233', dunkel = '#1c2233';
+    g.fillStyle = '#f4f4f1'; g.fillRect(0, 0, N, N); g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const s of [-1, 1]) {
+      const U = d => X(0.5 + s * d);
+      // Schwung von der Stirn über die Schläfe in den Nacken, darunter ein zweites Band zum Ohr
+      for (const [f, b, o] of [[dunkel, 62, 0], [farbe, 46, 0], [gold, 12, 0.032]]) { g.strokeStyle = f; g.lineWidth = b; g.beginPath(); g.moveTo(U(0.17 + o), Y(0.36)); g.bezierCurveTo(U(0.32 + o), Y(0.42), U(0.33 + o), Y(0.52), U(0.2 + o), Y(0.7)); g.stroke(); }
+      g.fillStyle = '#15181d'; for (const [d, v, w] of [[0.2, 0.43, 0.5], [0.255, 0.47, 0.45], [0.17, 0.6, 0.35], [0.2, 0.66, 0.35]]) { g.save(); g.translate(U(d), Y(v)); g.rotate(s * w); g.beginPath(); g.ellipse(0, 0, 9, 27, 0, 0, 7); g.fill(); g.restore(); }
+    }
+    g.fillStyle = dunkel; g.fillRect(X(0.5) - 98, 0, 196, N); g.fillStyle = gold; g.fillRect(X(0.5) - 90, 0, 180, N); g.fillStyle = farbe; g.fillRect(X(0.5) - 80, 0, 160, N);
+    g.fillStyle = '#fff'; for (const d of [-24, 0, 24]) { g.save(); g.translate(X(0.5) + d, Y(0.36)); g.transform(1, 0, -0.25, 1, 0, 0); g.fillRect(-6, -26, 12, 52); g.restore(); }   // drei Schrägstriche auf der Stirn
+    const t = texturAus(c); t.anisotropy = 8; return t;
   });
 }
 /** Haut: weicher rötlicher Schein an den Rändern (ahmt das Durchscheinen von Licht nach). */
@@ -2477,9 +2539,9 @@ class Figur {
       m.schweiss = std('#f2f2f2', 0.9);
       M(geoMerken('schweiss', () => new THREE.LatheGeometry([[0.0272, -0.0225], [0.0298, -0.02], [0.0306, -0.012], [0.0306, 0.012], [0.0292, 0.02], [0.0264, 0.0225]].map(([x, y]) => new THREE.Vector2(x, y)), 24)), m.schweiss, J['hand' + (this.s < 0 ? 'R' : 'L')], 0, 0.014, 0);              // Schweißband an der unteren Hand
     } else {
-      m.helm = std('#ffffff', 0.28, { side: THREE.DoubleSide }); m.gitter = std('#22252b', 0.32, { metalness: 0.85 });
+      m.helm = std('#ffffff', 0.28, { side: THREE.DoubleSide }); m.gitter = std('#f0f1f2', 0.3, { metalness: 0.25 }); m.helmrand = std('#f6f6f3', 0.35); m.helmzahl = std('#ffffff', 0.4, { transparent: true, alphaTest: 0.35, side: THREE.DoubleSide });
       const gi = geoMerken('gitter', maskenGitter);
-      M(geoMerken('maske', maskenSchale), m.helm, Kf, 0, 0.112, -0.004); M(gi.rahmen, m.helm, Kf, 0, 0.112, -0.004); M(gi.staebe, m.gitter, Kf, 0, 0.112, -0.004);
+      M(geoMerken('maske', maskenSchale), m.helm, Kf, 0, 0.112, -0.004); M(geoMerken('maskeZahl', maskenAufdruck), m.helmzahl, Kf, 0, 0.112, -0.004); M(gi.rahmen, m.helmrand, Kf, 0, 0.112, -0.004); M(gi.staebe, m.gitter, Kf, 0, 0.112, -0.004);
       // Halsschutz: gepolsterter Kragen unter der Maske (Kehle und Nacken), unten leicht ausgestellt
       m.halsschutz = std('#1d1f24', 0.85, { normalMap: steppNormal(), normalScale: new THREE.Vector2(0.6, 0.6) });
       M(geoMerken('halsschutz', () => { const g = new THREE.LatheGeometry([[0.074, -0.035], [0.071, -0.022], [0.064, 0.0], [0.06, 0.028], [0.059, 0.05], [0.061, 0.06], [0.057, 0.066]].map(([x, y]) => new THREE.Vector2(x, y)), 28); g.scale(1, 1, 1.08); return g; }), m.halsschutz, J.hals, 0, 0, 0.004);
@@ -2500,9 +2562,9 @@ class Figur {
     // Kellenblatt: gebogene Fläche mit echten Durchbrüchen, dazu Rahmen (Ober- und Unterkante, Ferse) und Hakenspitze
     const biege = (geo) => { const p = geo.getAttribute('position'); for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) + this.s * 0.03 * (x / 0.28) * (x / 0.28)); } geo.computeVertexNormals(); return geo; };
     const blatt = geoMerken('blatt' + this.s, () => { const g = new THREE.PlaneGeometry(0.27, 0.06, 14, 1); g.translate(0.145, 0, 0); return biege(g); });
-    this.mats.kelle = new THREE.MeshStandardMaterial({ map: _kelleTex.map, alphaMap: _kelleTex.alpha, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.45 });
+    this.mats.kelle = new THREE.MeshStandardMaterial({ map: _kelleTex.map, alphaMap: _kelleTex.alpha, alphaTest: 0.35, transparent: true, opacity: 0.72, side: THREE.DoubleSide, roughness: 0.25 });
     const ke = new THREE.Mesh(blatt, this.mats.kelle); ke.castShadow = true; this.kelleObj.add(ke);
-    this.mats.rahmen = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.4 });
+    this.mats.rahmen = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.25, transparent: true, opacity: 0.85 });   // durchscheinender Kunststoff
     const rahmenGeo = geoMerken('rahmen' + this.s, () => {
       const teile = [];
       for (const y of [0.034, -0.034]) { const r = new THREE.BoxGeometry(0.29, 0.009, 0.016, 14, 1, 1); r.translate(0.145, y, 0); teile.push(biege(r)); }
@@ -2567,7 +2629,7 @@ class Figur {
   setzeTeam(team, nummer, name, alternativ) {
     const T = alternativ ? { primaer: team.sekundaer, sekundaer: team.primaer, muster: team.muster } : team;
     let F = T;
-    if (this.torwart) F = { primaer: alternativ ? team.primaer : (team.tw || '#2d3436'), sekundaer: alternativ ? '#111111' : team.primaer, muster: 'uni', gepolstert: true };
+    if (this.torwart) F = { primaer: alternativ || helligkeit(team.tw || '#2d3436') < 0.22 ? team.primaer : team.tw, sekundaer: alternativ ? '#111111' : team.primaer, muster: 'uni', gepolstert: true };
     const m = this.mats, A = aussehenVon(name, nummer); this.aussehen = A;
     m.trikot.map = trikotTextur(F, nummer, name, team.kuerzel); m.aermel.map = aermelTextur(F, this.torwart);
     const hoseFarbe = this.torwart ? '#1c1f25' : (helligkeit(T.primaer) > 0.75 ? T.sekundaer : (T.hose || '#15171c'));
@@ -2586,9 +2648,9 @@ class Figur {
     // Statur: von schmal (−0,45) bis kräftig (1) über das Morph-Ziel „athletisch“; Größere sind im Schnitt etwas kräftiger
     this.statur = this.torwart ? 0.3 : klemme(mix(-0.45, 1, A.statur) + (A.groesse - 1) * 2, -0.45, 1);
     for (const me of this.koerperMeshes || []) if (me.morphTargetInfluences) me.morphTargetInfluences[0] = this.statur;
-    if (this.torwart) { m.schuh.map = schuhTextur('#1b1d22', F.primaer); m.helm.map = helmTextur(F.primaer); }
+    if (this.torwart) { m.schuh.map = schuhTextur('#1b1d22', F.primaer); m.helm.map = helmTextur(F.primaer); m.helmzahl.map = maskenAufdruckTextur(nummer, name); }
     else {
-      m.stutzen.map = stutzenTextur(T.primaer, T.sekundaer); m.schuh.map = schuhTextur(A.schuh[0], A.schuh[1]); m.schaft.map = schaftTextur(T.primaer);
+      m.stutzen.map = stutzenTextur(...stutzenFarben(T.primaer)); m.schuh.map = schuhTextur(A.schuh[0], A.schuh[1]); m.schaft.map = schaftTextur(T.primaer);
       m.haar.color.set(A.haar); this.frisuren.forEach((f, i) => { f.visible = i === A.frisur; }); this.band.visible = !!A.band; if (A.band) m.band.color.set(A.band);
     }
     if (!this._texBereit) { this._texBereit = true; for (const k in m) m[k].needsUpdate = true; }
@@ -2881,7 +2943,7 @@ function kleideKoerper(netz, art) {
   const g0 = netz.geometry, namen = netz.skeleton.bones.map(b => b.name), P0 = g0.attributes.position, N0 = g0.attributes.normal, SI = g0.attributes.skinIndex, SW = g0.attributes.skinWeight, UV0 = g0.attributes.uv, n = P0.count;
   const teil = namen.map(k => /UpLeg|HipJoint/.test(k) ? 1 : /(Left|Right)Leg$/.test(k) ? 2 : /(Left|Right)Arm$/.test(k) ? 3 : /ForeArm$/.test(k) ? 4 : /(Left|Right)Hand|Thumb|Finger|F\d_\d/.test(k) ? 5 : 0);
   const anteil = (i, t) => { let w = 0; for (let k = 0; k < 4; k++) if (t.includes(teil[SI.getComponent(i, k)])) w += SW.getComponent(i, k); return w; };
-  const pos = [], uv = [], si = [], sw = [], lang = [[], [], [], []], p = new V3(), q = new V3(), I = g0.index;
+  const pos = [], uv = [], si = [], sw = [], lang = [[], [], [], [], []], p = new V3(), q = new V3(), I = g0.index;
   // Hosenbein reicht über den Knöchel bis auf den Schuh, Ärmelbund bis ans Handgelenk
   const dazu = (i, d, u) => { p.fromBufferAttribute(P0, i).addScaledVector(q.fromBufferAttribute(N0, i), d); if (art === 'tw' && p.y < 0.36) { const f = glatt((0.36 - p.y) / 0.12) * anteil(i, [1, 2]); p.y -= 0.085 * f; p.z += 0.012 * f; }
     if (art === 'feld' && u && p.y < 0.36) { const f = glatt((0.36 - p.y) / 0.13); p.y -= 0.07 * f; p.addScaledVector(q, 0.006 * f); }   // Stutzen läuft bis in den Schuhkragen
@@ -2890,8 +2952,9 @@ function kleideKoerper(netz, art) {
   const dicke = (i) => { if (art !== 'tw') return 0; p.fromBufferAttribute(P0, i); const y = p.y, x = Math.abs(p.x), vorn = klemme(N0.getZ(i), 0, 1);
     const bein = anteil(i, [1, 2]), arm = anteil(i, [3, 4]), hand = anteil(i, [5]);
     const knie = Math.exp(-(((y - 0.52) / 0.085) ** 2)), falte = Math.sin(y * 95 + p.x * 30) * 0.0025, db = 0.027 + 0.01 * glatt((y - 0.5) / 0.12) - 0.016 * glatt((y - 0.66) / 0.1) + 0.006 * glatt((0.34 - y) / 0.08) + knie * (0.008 + 0.026 * vorn) + falte;
-    const ell = Math.exp(-(((x - 0.37) / 0.05) ** 2)), da = 0.013 + 0.008 * glatt((x - 0.24) / 0.1) + 0.008 * ell + Math.sin(x * 150) * 0.0018;
-    return bein * db + arm * da + hand * 0.0035; };
+    const ell = Math.exp(-(((x - 0.37) / 0.05) ** 2)), da = 0.013 + 0.008 * glatt((x - 0.24) / 0.1) + 0.008 * ell + Math.sin(x * 150) * 0.0018, unterTrikot = mix(0.25, 1, glatt((x * 0.841 - y * 0.541 + 0.455) / 0.035));   // unter dem Trikotärmel dünn, damit nichts durchsticht
+    return bein * db + arm * da * unterTrikot + hand * 0.0035; };
+  const HA = new V3(0.539, -0.539, 0.647), handweg = (i) => (Math.abs(P0.getX(i)) - 0.525) * HA.x + (P0.getY(i) - 1.13) * HA.y + (P0.getZ(i) - 0.22) * HA.z;   // Weg vom Handgelenk zu den Fingern
   for (let i = 0; i < n; i++) dazu(i, dicke(i), null);
   const grp = (i) => { if (art !== 'tw') return 0; const b = anteil(i, [1, 2]), a = anteil(i, [3, 4]), h = anteil(i, [5]); return h > 0.5 ? 3 : a > 0.35 ? 2 : b > 0.35 ? 1 : 0; };
   const gi = new Uint8Array(n); for (let i = 0; i < n; i++) gi[i] = grp(i);
@@ -2904,11 +2967,16 @@ function kleideKoerper(netz, art) {
     if (art === 'tw') { merke(wickel(bein, new V3(s * 0.11, 0.8, 0.03), new V3(s * 0.175, 0.24, 0), innen)); merke(wickel(arm, new V3(s * 0.2, 1.46, 0), new V3(s * 0.53, 1.13, 0.21), new V3(0, 1, 0))); }
     else merke(wickel(wade, new V3(s * 0.15, 0.472, 0.02), new V3(s * 0.18, 0.225, 0), innen));
   }
-  const naht = new Map(), punkt = (i, u, d) => { const k = i + '|' + (u[0] > 1 ? 1 : 0); if (!naht.has(k)) naht.set(k, dazu(i, d, u)); return naht.get(k); };
-  const tri = (g, a, b, c, d) => { const U = [a, b, c].map(i => abw.get(i)); if (U.some(u => !u)) { lang[0].push(a, b, c); return; } const max = Math.max(U[0][0], U[1][0], U[2][0]); [a, b, c].forEach((i, k) => { const u = U[k]; lang[g].push(punkt(i, max - u[0] > 0.5 ? [u[0] + 1, u[1]] : u, d(i))); }); };
+  const naht = new Map(), punkt = (i, u, d, g) => { const k = i + '|' + (u[0] > 1 ? 1 : 0) + '|' + g; if (!naht.has(k)) naht.set(k, dazu(i, d, u)); return naht.get(k); };
+  const tri = (g, a, b, c, d) => { const U = [a, b, c].map(i => abw.get(i)); if (U.some(u => !u)) { lang[0].push(a, b, c); return; } const max = Math.max(U[0][0], U[1][0], U[2][0]); [a, b, c].forEach((i, k) => { const u = U[k]; lang[g].push(punkt(i, max - u[0] > 0.5 ? [u[0] + 1, u[1]] : u, d(i), g)); }); };
+  // Kniepolster des Torhüters: dicke, gerippte Schale von der Wade bis zum unteren Oberschenkel, an den Rändern geschlossen
+  const K0 = 0.36, K1 = 0.68, polster = (i) => { const y = P0.getY(i), t = klemme((y - K0) / (K1 - K0), 0, 1), vorn = klemme(N0.getZ(i), 0, 1); return 0.018 + (0.034 + 0.024 * vorn) * Math.pow(Math.sin(Math.PI * t), 0.3) + 0.005 * Math.abs(Math.sin(t * Math.PI * 5)); };
+  const bund = (i) => Math.max(dicke(i), 0.0155);
   for (let k = 0; k < I.count; k += 3) {
     const a = I.getX(k), b = I.getX(k + 1), c = I.getX(k + 2);
-    if (art === 'tw') { const g = Math.max(gi[a], gi[b], gi[c]); if (g === 1 || g === 2) tri(g, a, b, c, dicke); else lang[g].push(a, b, c); }
+    if (art === 'tw' && [a, b, c].every(i => P0.getY(i) > K0 && P0.getY(i) < K1 && anteil(i, [1, 2]) > 0.5)) tri(4, a, b, c, polster);
+    if (art === 'tw') { const g = Math.max(gi[a], gi[b], gi[c]); if (g === 1 || g === 2) tri(g, a, b, c, dicke); else lang[g].push(a, b, c);
+      if (g !== 1 && [a, b, c].every(i => Math.abs(P0.getX(i)) > 0.4 && handweg(i) > -0.07 && handweg(i) < 0.05 && abw.has(i))) tri(2, a, b, c, bund); }   // Bündchen läuft über das Handgelenk, der Shader schneidet es gerade ab
     else { lang[0].push(a, b, c); const y = Math.min(P0.getY(a), P0.getY(b), P0.getY(c)); if (y < 0.48 && abw.has(a) && abw.has(b) && abw.has(c)) tri(1, a, b, c, () => 0.0055); }
   }
   // v der Stutzen nicht begrenzen: oberhalb des Bunds schneidet der Shader glatt ab
@@ -2924,20 +2992,48 @@ function polsterNetz(netz, d) {
   const R = RealSpieler, kn = 'polster|' + netz.uuid0; R.kleid = R.kleid || {}; if (R.kleid[kn]) return R.kleid[kn];
   const g = netz.geometry.clone(), P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + N.getX(i) * d, P.getY(i) + N.getY(i) * d, P.getZ(i) + N.getZ(i) * d);
   if (netz.uuid0 === 'Hose') { for (let i = 0; i < P.count; i++) { const y = P.getY(i), f = glatt((0.92 - y) / 0.14); P.setY(i, y - 0.1 * f); } }   // Hosenansatz bis über den Oberschenkel, damit beim Knien keine Lücke entsteht
-  if (netz.uuid0 === 'Trikot') { for (let i = 0; i < P.count; i++) { const y = P.getY(i), f = glatt((1.12 - y) / 0.16); P.setXYZ(i, P.getX(i) * (1 + 0.04 * f), y - 0.05 * f, P.getZ(i) + (P.getZ(i) - 0.03) * 0.06 * f); } }
+  if (netz.uuid0 === 'Trikot') { for (let i = 0; i < P.count; i++) { const y = P.getY(i), f = glatt((1.12 - y) / 0.16); P.setXYZ(i, P.getX(i) * (1 + 0.04 * f), y - 0.05 * f, P.getZ(i) + (P.getZ(i) - 0.03) * 0.06 * f); const e = 0.007 * glatt((Math.abs(P.getX(i)) * 0.841 - y * 0.541 + 0.48) / 0.05); P.setXYZ(i, P.getX(i) + N.getX(i) * e, P.getY(i) + N.getY(i) * e, P.getZ(i) + N.getZ(i) * e); } }
   P.needsUpdate = true; return (R.kleid[kn] = g);
+}
+/** Kniepolster: dunkle Schale mit Querrippen, kleine Schrägstriche vorn, Farbkante außen. */
+function knieTextur(f1, f2) {
+  return texMerken(['twk', f1, f2].join('|'), () => {
+    const N = 512, [c, g] = leinwand(N, N), Y = y => (1 - (y - 0.24) / 0.56) * N; g.fillStyle = '#1c2233'; g.fillRect(0, 0, N, N);
+    for (let k = 0; k <= 5; k++) { const y = Y(0.36 + k * 0.064); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, y - 3, N, 6); g.fillStyle = 'rgba(255,255,255,.10)'; g.fillRect(0, y + 4, N, 5); }
+    g.fillStyle = f1; g.fillRect(236, Y(0.68), 26, Y(0.53) - Y(0.68)); g.fillStyle = '#f0a024'; g.fillRect(264, Y(0.68), 8, Y(0.53) - Y(0.68));
+    for (const m of [128, 384]) [f2, f2, f1].forEach((f, i) => { g.save(); g.translate(m + (i - 1) * 17, Y(0.615)); g.transform(1, 0, -0.2, 1, 0, 0); g.fillStyle = f; g.fillRect(-4, -20, 8, 40); g.restore(); });
+    const t = texturAus(c); t.wrapS = THREE.RepeatWrapping; return t;
+  });
 }
 /** Stoff der Torwarthose bzw. der Ärmel: gesteppte Polster, Kontraststreifen außen in den Vereinsfarben. */
 function twStoffTextur(grund, f1, f2, aermel) {
   return texMerken(['tws', grund, f1, f2, aermel ? 1 : 0].join('|'), () => {
     const [c, g] = leinwand(512, 512); g.fillStyle = grund; g.fillRect(0, 0, 512, 512);
-    const u = aermel ? 256 : 256;   // Außenseite
+    const u = 256;   // Außenseite
     const oben = aermel ? 0 : 215, bahn = (x, b, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(u + x, 512); g.lineTo(u + x + b, 512); g.lineTo(u + x + b, oben + 40 - (x + b) * 0.8); g.lineTo(u + x, oben + 40 - x * 0.8); g.fill(); };   // Hose: Streifen nur am Unterschenkel, schräg angeschnitten
-    bahn(-34, 68, f1); bahn(-46, 9, f2); bahn(37, 9, f2);
+    if (aermel) { bahn(-34, 68, f2); bahn(-19, 38, f1); } else { bahn(-30, 60, f1); bahn(-41, 9, f2); bahn(32, 9, f2); }
     if (!aermel) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(60, 205, 136, 120); g.strokeStyle = f2; g.lineWidth = 3; g.strokeRect(60, 205, 136, 120); }   // Kniepolster vorn
-    g.fillStyle = f2; g.fillRect(0, 492, 512, 6);
+    if (aermel) { g.fillStyle = '#12151f'; g.fillRect(0, 440, 512, 72); g.fillStyle = f1; g.fillRect(0, 458, 512, 13); g.fillRect(0, 486, 512, 13); g.fillStyle = f2; g.fillRect(0, 473, 512, 4); }   // Strickbündchen
     const t = texturAus(c); t.wrapS = THREE.RepeatWrapping; return t;
   });
+}
+const _hz = new V3(), _hz2 = new V3(), _hq = new Q4();
+/** Lange Haare in Modellkoordinaten: 'zopf' = Pferdeschwanz ab dem Haargummi (Ursprung am Ansatz), 'bob' = kinnlange Schale um den Hinterkopf. */
+function langhaarGeometrie(art) {
+  const pos = [], uv = [], idx = [], nu = art === 'zopf' ? 14 : 40, nv = 16;
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const v = j / nv, u = i / nu; let x, y, z;
+    if (art === 'zopf') {
+      const a = u * Math.PI * 2, r = (0.013 + 0.026 * Math.pow(Math.sin(Math.PI * Math.min(1, v * 0.8 + 0.08)), 0.8)) * (v > 0.75 ? 1 - 0.88 * Math.pow((v - 0.75) / 0.25, 1.4) : 1) * (1 + 0.07 * Math.sin(a * 5 + v * 4));
+      x = Math.cos(a) * r * 1.15; z = -0.006 - 0.05 * Math.sin(Math.min(1, v * 1.7) * Math.PI / 2) + Math.sin(a) * r * 0.8; y = 0.022 * Math.sin(Math.min(1, v * 4) * Math.PI) - 0.32 * v * v * 0.35 - 0.21 * v + Math.sin(a) * r * 0.5 * (1 - v);
+    } else {
+      const a = (u - 0.5) * Math.PI * 1.36, stra = 1 + 0.012 * Math.sin(u * 95) + 0.01 * Math.sin(u * 41), t = Math.min(1, v / 0.45), k = Math.sin(t * Math.PI / 2), voll = 1 + 0.1 * glatt((v - 0.4) / 0.4) - 0.09 * glatt((v - 0.85) / 0.15);
+      x = Math.sin(a) * 0.094 * k * voll * stra; z = 0.055 - Math.cos(a) * 0.125 * k * voll * stra; y = v < 0.45 ? 1.725 + 0.118 * Math.cos(t * Math.PI / 2) : 1.725 - 0.16 * (v - 0.45) / 0.55;
+    }
+    pos.push(x, y, z); uv.push(v, u * (art === 'zopf' ? 0.5 : 1));
+  }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + nu + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 class RealFigur {
   constructor(fig) {
@@ -2945,7 +3041,9 @@ class RealFigur {
     this.obj.traverse(o => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; this.netze.push(o); } });
     // eigene Materialien für Teamfarben, Hautton und Haarfarbe
     this.mats = {};
-    for (const m of this.netze) { const n = m.material.name; if (['Trikot', 'Hose', 'Haut', 'Haare', 'Brauen'].includes(n)) { m.material = m.material.clone(); m.material.name = n; } this.mats[n] = m.material; }
+    for (const m of this.netze) { const n = m.material.name; if (['Trikot', 'Hose', 'Haut', 'Haare', 'Brauen', 'Schuhe'].includes(n)) { m.material = m.material.clone(); m.material.name = n; } this.mats[n] = m.material; }
+    this.obj.updateMatrixWorld(true); this.kopfInv = this.b.Head.matrixWorld.clone().invert().multiply(this.obj.matrixWorld);
+    trikotShader(this.mats.Trikot, fig.torwart); hosenShader(this.mats.Hose, fig.torwart ? 0.22 : 0.5, fig.torwart ? 0.99 : 1.02); this.schuhVorlage = this.mats.Schuhe.map;
     this.akt = {}; for (const c of [...R.clips.filter(c => c.name !== 'enttaeuscht'), ...R.enttClips()]) { if (/^annahme/.test(c.name)) continue; const a = this.mixer.clipAction(c); a.play(); a.paused = true; a.setEffectiveWeight(0); this.akt[c.name] = a; }
     // Ballannahme (Putt-Ansprechhaltung): additiv über dem Gang, nur Oberkörper – die Beine laufen weiter
     this.add = {}; for (const c of R.annahmeClips()) { const a = this.mixer.clipAction(c, undefined, THREE.AdditiveAnimationBlendMode); a.play(); a.paused = true; a.setEffectiveWeight(0); this.add[c.name] = a; }
@@ -2961,6 +3059,8 @@ class RealFigur {
   stutzenKleid(fig) {
     const k = this.netze.find(m => m.material === this.mats.Haut); if (!k) return;
     k.geometry = kleideKoerper(k, 'feld');
+    this.mats.Haut.onBeforeCompile = (sh) => { ruheVaryings(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { float t = dot(vec3(0.525, 1.13, 0.22) - vec3(abs(vRuhe.x), vRuhe.yz), vec3(0.539, -0.539, 0.647)); if (abs(vRuhe.x) > 0.42 && t > 0.012 && t < 0.04) diffuseColor.rgb = vec3(0.012); }`); };   // Schweißband am Handgelenk
     const m = this.mats.Stutzen = new THREE.MeshStandardMaterial({ roughness: 0.92, normalMap: stoffNormal(), normalScale: new THREE.Vector2(0.4, 0.4) }); m.name = 'Stutzen'; m.map = fig.mats.stutzen.map;
     m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'if (vMapUv.y > 0.965) discard;\n#include <map_fragment>'); };
     k.material = [this.mats.Haut, m];
@@ -2969,20 +3069,26 @@ class RealFigur {
   torwartKleid(fig) {
     const k = this.netze.find(m => m.material === this.mats.Haut), fm = fig.mats, st = steppNormal().clone(); st.repeat.set(5, 6); st.needsUpdate = true;
     const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.82, normalMap: st, normalScale: new THREE.Vector2(0.55, 0.55) }, o));
-    this.mats.TwHose = M({}); this.mats.TwArm = M({}); this.mats.TwHand = new THREE.MeshStandardMaterial({ color: '#e9e9e6', roughness: 0.8 });
-    k.geometry = kleideKoerper(k, 'tw'); k.material = [this.mats.Haut, this.mats.TwHose, this.mats.TwArm, this.mats.TwHand];
+    this.mats.TwHose = M({}); this.mats.TwArm = M({}); this.mats.TwHand = new THREE.MeshStandardMaterial({ color: '#eeeeeb', roughness: 0.75 }); this.mats.TwKnie = new THREE.MeshStandardMaterial({ roughness: 0.55 });
+    this.mats.TwArm.onBeforeCompile = (sh) => { ruheVaryings(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `if (dot(vec3(abs(vRuhe.x), vRuhe.yz) - vec3(0.525, 1.13, 0.22), vec3(0.539, -0.539, 0.647)) > 0.014) discard;
+      #include <map_fragment>`); };
+    const hf = this.mats.TwHand.userData.ein = { value: new THREE.Color('#ffffff') };
+    this.mats.TwHand.onBeforeCompile = (sh) => { ruheVaryings(sh); sh.uniforms.uEin = hf; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uEin;').replace('#include <map_fragment>', `#include <map_fragment>
+      { float t = dot(vec3(abs(vRuhe.x), vRuhe.yz) - vec3(0.525, 1.13, 0.22), vec3(0.539, -0.539, 0.647));   // Abstand vom Handgelenk zu den Fingern
+        if (t > 0.03 && t < 0.045) diffuseColor.rgb = uEin; else if (t > 0.049 && t < 0.055) diffuseColor.rgb = vec3(0.012, 0.016, 0.033); else if (t > 0.125) diffuseColor.rgb *= 0.78; }`); };
+    k.geometry = kleideKoerper(k, 'tw'); k.material = [this.mats.Haut, this.mats.TwHose, this.mats.TwArm, this.mats.TwHand, this.mats.TwKnie];
     for (const n of this.netze) { if (n.material === this.mats.Haare) n.visible = false; if (n.material === this.mats.Trikot || n.material === this.mats.Hose) { n.uuid0 = n.material.name; n.geometry = polsterNetz(n, n.material === this.mats.Trikot ? 0.014 : 0.02); } }
-    this.helmTeile = []; fig.objekt.traverse(o => { if (o.isMesh && [fm.helm, fm.gitter, fm.halsschutz].includes(o.material)) this.helmTeile.push(o); });
+    this.helmTeile = []; fig.objekt.traverse(o => { if (o.isMesh && [fm.helm, fm.gitter, fm.helmrand, fm.helmzahl, fm.halsschutz].includes(o.material)) this.helmTeile.push(o); });
   }
   twFarben(fig) {
     const D = fig.trikotDaten; if (!D) return; const f1 = D.F.primaer, f2 = helligkeit(f1) > 0.8 ? D.F.sekundaer : '#f2f2ef', sig = f1 + f2; if (sig === this.twSig) return; this.twSig = sig;
-    for (const [m, a] of [[this.mats.TwHose, false], [this.mats.TwArm, true]]) { const leer = !m.map; m.map = twStoffTextur('#1b1e25', f1, f2, a); if (leer) m.needsUpdate = true; }
+    for (const [m, a] of [[this.mats.TwHose, 0], [this.mats.TwArm, 1], [this.mats.TwKnie, 2]]) { const leer = !m.map; m.map = a === 2 ? knieTextur(f1, f2) : twStoffTextur('#1c2233', f1, f2, a); if (leer) m.needsUpdate = true; }
   }
   /** Torhüter: Das Modell übernimmt je Bild die Haltung der Spielfigur (Becken, Rumpf, Kopf, Hände, Füße) – die Paraden bleiben spielmechanisch exakt –,
    *  Knie und Ellbogen per IK mit den Maßen des Modells, Knie liegen auf dem Boden auf. */
   posiereTorwart() {
     const fig = this.fig; this.offen = false; if (!fig || !fig.objekt.visible) return; this.dtSumme = 0;
-    this.faerben(); this.trikotSetzen(fig); this.twFarben(fig); if (this.mats.Hose) this.mats.Hose.color.set('#1b1e25');
+    this.faerben(); this.trikotSetzen(fig); this.twFarben(fig); if (this.mats.Hose) { const H = this.mats.Hose; H.color.set('#1c2233'); H.userData.ein.value.set(fig.teamFarben.trikot); H.userData.pas.value.set('#f2f2ef'); if (this.mats.Trikot) this.mats.Trikot.userData.ein.value.set(fig.teamFarben.trikot); this.mats.TwHand.userData.ein.value.set(fig.teamFarben.trikot); }
     const J = fig.j, B = this.b, W = (o) => o.getWorldPosition(new V3()), QW = (o) => o.getWorldQuaternion(new Q4()), gr = fig.groesse || 1;
     for (const [k, p, q] of this.ruhe) { k.position.copy(p); k.quaternion.copy(q); }
     this.obj.scale.setScalar(gr); this.obj.updateMatrixWorld(true);
@@ -2994,7 +3100,7 @@ class RealFigur {
     const kniet = Math.min(W(J.knieL).y, W(J.knieR).y) < 0.24, heb = { L: 0, R: 0 }, beine = () => { let tief = -9; for (const [n, l, s] of [['L', 'Left', 1], ['R', 'Right', -1]]) {
       const z = W(J['fuss' + n]); z.y = Math.max(z.y, 0.075);
       this.ik2(B[l + 'UpLeg'], B[l + 'Leg'], B[l + 'Foot'], z, W(J['knie' + n]).lerp(W(J['huefte' + n]), -0.5).add(_rv[3].set(0, heb[n], 0)), this.bein[l][0] * sk, this.bein[l][1] * sk);
-      this.obj.updateMatrixWorld(true); const t = 0.1 * gr - W(B[l + 'Leg']).y; heb[n] = klemme(heb[n] + t * 1.5, 0, 0.5); tief = Math.max(tief, t); } return kniet ? tief : Math.max(0, tief); };   // > 0: Knie im Boden, < 0: Knie schwebt
+      this.obj.updateMatrixWorld(true); const t = 0.112 * gr - W(B[l + 'Leg']).y; heb[n] = klemme(heb[n] + t * 1.5, 0, 0.5); tief = Math.max(tief, t); } return kniet ? tief : Math.max(0, tief); };   // > 0: Knie im Boden, < 0: Knie schwebt
     let hub = 0; for (let i = 0; i < 5; i++) { const t = beine(); if (Math.abs(t) < 0.004) break; hub = klemme(hub + t, -0.12, 0.12); setzeHuefte(hP.clone().setY(hP.y + hub)); if (i === 4) beine(); }
     for (const [n, l] of [['L', 'Left'], ['R', 'Right']]) wie(l + 'Foot', QW(J['fuss' + n]));
     wie('LowerBack', zw(qB, qO, 0.35)); wie('Spine', zw(qB, qO, 0.7)); wie('Spine1', qO);
@@ -3110,12 +3216,12 @@ class RealFigur {
     const mit = D && Config.animation.realNummern !== false, sig = mit ? [D.F.primaer, D.F.sekundaer, D.F.muster, D.nummer, D.name, D.kuerzel, texSkala()].join('|') : 'farbe|' + fig.teamFarben.trikot;
     if (sig === this.trikotSig) return;
     // höchstens eine neue Textur je 60 ms (beim Spielstart kommen zehn Spieler zugleich); bis dahin Teamfarbe ohne Aufdruck
-    if (mit && !_texCache.has(['mtr', D.F.primaer, D.F.sekundaer, D.F.muster + (D.F.gepolstert ? '+' : ''), D.nummer, D.name, D.kuerzel, texSkala()].join('|'))) {
+    if (mit && !_texCache.has(['mtr2', D.F.primaer, D.F.sekundaer, D.F.muster + (D.F.gepolstert ? '+' : ''), D.nummer, D.name, D.kuerzel, texSkala()].join('|'))) {
       const jetzt = performance.now(); if (!Bild.ohneRender && jetzt - (RealSpieler.texZeit || 0) < 60) { if (!T.map) T.color.set(fig.teamFarben.trikot); return; }
       RealSpieler.texZeit = jetzt;
     }
     this.trikotSig = sig; const hatte = !!T.map;
-    if (mit) { const netz = this.netze.find(m => m.material === T); T.map = modellTrikotTextur(D.F, D.nummer, D.name, D.kuerzel, netz.geometry); T.color.set('#ffffff'); }
+    if (mit) { T.map = modellTrikotTextur(D.F, D.nummer, D.name, D.kuerzel); T.color.set('#ffffff'); }
     else { T.map = null; T.color.set(fig.teamFarben.trikot); }
     if (hatte !== !!T.map) T.needsUpdate = true;
   }
@@ -3154,11 +3260,29 @@ class RealFigur {
   /** Hautton und Haarfarbe aus dem Aussehen der Figur (Bezug: mittlere Farbe der Haut- und Haartextur). */
   faerben() {
     const A = this.fig.aussehen; if (!A) return;
-    const sig = A.haut + '|' + A.haar; if (sig === this.farbSig) return; this.farbSig = sig;
+    const sig = A.haut + '|' + A.haar + '|' + (this.fig.torwart ? '' : A.schuh) + '|' + this.fig.teamFarben.trikot; if (sig === this.farbSig) return; this.farbSig = sig;
     const c = new THREE.Color(), tint = (hex, ref, max) => { c.set(hex); return [klemme(c.r / ref[0], 0.2, max), klemme(c.g / ref[1], 0.2, max), klemme(c.b / ref[2], 0.2, max)]; };
     const lin = (v) => Math.pow(v / 255, 2.2);   // Texturmittel (sRGB) in lineare Farbe
     if (this.mats.Haut) this.mats.Haut.color.setRGB(...tint(A.haut, [lin(224), lin(168), lin(137)], 1.25));
+    const sch = this.fig.torwart ? ['#eceeee', this.fig.teamFarben.trikot] : A.schuh; if (sch && this.schuhVorlage) this.mats.Schuhe.map = modellSchuhTextur(this.schuhVorlage, sch[0], sch[1], this.fig.torwart ? '#1c2233' : stutzenFarben(this.fig.teamFarben.trikot)[0]);
+    this.haarLang(A);
     for (const n of ['Haare', 'Brauen']) if (this.mats[n]) this.mats[n].color.setRGB(...tint(A.haar, [lin(75), lin(60), lin(50)], 6));
+  }
+  /** Lange Haare (Frisur 3): Pferdeschwanz oder Bob, am Kopfknochen befestigt; der Pferdeschwanz schwingt mit (haarSchwung). */
+  haarLang(A) {
+    if (this.fig.torwart || !this.mats.Haare || !this.kopfInv) return; const art = A.frisur !== 3 ? null : A.brauen > 1.13 ? 'bob' : 'zopf';
+    if (this.langArt !== art) {
+      if (this.langHaar) this.langHaar.parent.remove(this.langHaar); this.langHaar = null; this.langArt = art;
+      if (art) { const g = new THREE.Group(), m = new THREE.Mesh(geoMerken('langhaar' + art, () => langhaarGeometrie(art)), this.langMat ||= new THREE.MeshStandardMaterial({ map: haarTextur(), roughness: 0.5, side: THREE.DoubleSide })); m.castShadow = true; m.frustumCulled = false;
+        g.matrix.copy(this.kopfInv); g.matrix.decompose(g.position, g.quaternion, g.scale); if (art === 'zopf') m.position.set(0, 1.768, -0.052); g.add(m); this.b.Head.add(g); this.langHaar = g; this.zopf = art === 'zopf' ? m : null; }
+    }
+    if (this.langMat) this.langMat.color.set(A.haar).multiplyScalar(1.5);
+  }
+  haarSchwung(dt) {
+    if (!this.zopf || !dt) return; this.zopfT = (this.zopfT || 0) + dt * (3 + 2.2 * Math.min(this.vRoh, 6)); const v = Math.min(this.vRoh / 7, 1), Z = this.zopf;
+    // hängt nach der Schwerkraft (auch bei gebeugtem Oberkörper), weht beim Laufen nach hinten; nie durch den Kopf
+    const q = Z.parent.getWorldQuaternion(_rq[2]).invert(), d = _hz.set(0, -1, 0).applyQuaternion(q); d.x += Math.sin(this.zopfT) * 0.22 * v; d.y -= 0.35; d.z -= 0.4 * v + Math.sin(this.zopfT * 2) * 0.08 * v;
+    d.z = Math.min(d.z, 0.05); if (d.y > -0.25) d.y = -0.25; Z.quaternion.slerp(_hq.setFromUnitVectors(_hz2.set(0, -1, 0), d.normalize()), 1 - Math.exp(-9 * dt));
   }
   /** Zwei-Knochen-IK am Modellarm: Hand zum Ziel, Ellbogen Richtung pole; Finger wie bei der bisherigen Figur. */
   armIK(n, ziel, pole) {
@@ -3319,7 +3443,7 @@ class RealFigur {
     if (this.fig && this.fig.torwart) { this.posiereTorwart(); return; }
     const fig = this.fig; this.offen = false; if (!fig || !fig.objekt.visible) return;
     this.faerben();
-    const dt = Math.min(this.dtSumme, 0.1), vRoh = this.vRoh; this.dtSumme = 0;
+    const dt = Math.min(this.dtSumme, 0.1), vRoh = this.vRoh; this.dtSumme = 0; this.haarSchwung(dt);
     this.v = daempf(this.v, vRoh, 7, dt);
     // Blickrichtung und Drehtempo der Figur; Laufrichtung relativ zum Blick
     const fv = _rv[0].set(0, 0, 1).applyQuaternion(fig.wurzel.getWorldQuaternion(_rq[0])), yawW = Math.atan2(fv.x, fv.z);
@@ -3363,7 +3487,7 @@ class RealFigur {
     this.obj.scale.setScalar(fig.groesse || 1);
     this.obj.updateMatrixWorld(true);
     // Teamfarben
-    if (fig.teamFarben) { this.trikotSetzen(fig); this.mats.Hose && this.mats.Hose.color.set(fig.teamFarben.hose); if (this.mats.Stutzen && this.mats.Stutzen.map !== fig.mats.stutzen.map) this.mats.Stutzen.map = fig.mats.stutzen.map; }
+    if (fig.teamFarben) { this.trikotSetzen(fig); if (this.mats.Hose) { const h = fig.teamFarben.trikot, D = fig.trikotDaten, H = this.mats.Hose; H.color.set(h); if (D && H.userData.ein) { H.userData.ein.value.set(helligkeit(h) < 0.12 ? D.F.sekundaer : '#1c2233'); H.userData.pas.value.set(farbAbstand(h, '#ffffff') > 90 ? '#f4f4f1' : D.F.sekundaer); } } if (this.mats.Stutzen && this.mats.Stutzen.map !== fig.mats.stutzen.map) this.mats.Stutzen.map = fig.mats.stutzen.map; }
     const J = fig.j, B = this.b, wStand = 1 - klemme(this.v / G[0].v, 0, 1),   /* Umtreten beim Drehen zählt nicht als Gehen: Hocke bleibt */ wq = fig.wurzel.getWorldQuaternion(new Q4());
     // Schuss: Körper seitlich zur Schussrichtung (Schulter zum Ziel) – der Golfschwung ist quer zur Blickrichtung aufgenommen
     const wqK = wq.clone();
@@ -4912,7 +5036,7 @@ function initSzene() {
   szene = new THREE.Scene(); szene.background = new THREE.Color(0x0b0e14); szene.fog = new THREE.Fog(0x161c28, 48, 130);
   kamera = new THREE.PerspectiveCamera(Config.kamera.fov, innerWidth / innerHeight, 0.05, 160); kamera.position.set(0, 8, -16); kamera.layers.enable(2);
   halle = new Halle(szene, Config.grafik.qualitaet, Config.grafik.boden);
-  szene.environment = umgebungErzeugen(renderer, Config.grafik.boden === 'kunststoff' ? 0x2a6aa3 : 0xb08552);
+  szene.environment = umgebungErzeugen(renderer, Config.grafik.boden === 'arena' ? 0x3f7f8c : Config.grafik.boden === 'kunststoff' ? 0x2a6aa3 : 0xb08552);
   ball = new Ball(); ballGruppe = ballMesh(); szene.add(ballGruppe);
   // Weiche Kontaktschatten unter Ball und Figuren (zusätzlich zum Schattenwurf des Hauptstrahlers)
   const blob = new THREE.MeshBasicMaterial({ map: verlaufsTextur(), transparent: true, depthWrite: false, toneMapped: false });
@@ -4933,7 +5057,7 @@ function grafikAnwenden() {
   const an = !!Config.grafik.schatten;
   renderer.shadowMap.enabled = an; halle.sonne.castShadow = an;
   if (halle.sonne.shadow.mapSize.x !== q.schatten) { halle.sonne.shadow.mapSize.set(q.schatten, q.schatten); if (halle.sonne.shadow.map) { halle.sonne.shadow.map.dispose(); halle.sonne.shadow.map = null; } }
-  if (halle.bodenArt !== bodenSoll()) { halle.setzeBoden(bodenSoll()); const alt = szene.environment; szene.environment = umgebungErzeugen(renderer, Config.grafik.boden === 'kunststoff' ? 0x2a6aa3 : 0xb08552); if (alt) alt.dispose(); }
+  if (halle.bodenArt !== bodenSoll()) { halle.setzeBoden(bodenSoll()); const alt = szene.environment; szene.environment = umgebungErzeugen(renderer, Config.grafik.boden === 'arena' ? 0x3f7f8c : Config.grafik.boden === 'kunststoff' ? 0x2a6aa3 : 0xb08552); if (alt) alt.dispose(); }
   halle.bodenMat.roughness = Bild.spiegel ? 0.7 : 0.52;
   // Schatten an/aus ändert die Shader: Materialien nur dann neu übersetzen lassen
   if (grafikAnwenden.schatten !== an) { grafikAnwenden.schatten = an; szene.traverse(o => { if (o.material) { const m = Array.isArray(o.material) ? o.material : [o.material]; m.forEach(x => x.needsUpdate = true); } }); }
@@ -4998,7 +5122,7 @@ const Bild = {
       this.rtSpiegel = new THREE.WebGLRenderTarget(Math.max(8, w >> 1), Math.max(8, h >> 1), { type: THREE.HalfFloatType });
       halle.spiegelUni.tSpiegel.value = this.rtSpiegel.texture; halle.spiegelUni.uSpiegelPx.value.set(1 / this.rtSpiegel.width, 1 / this.rtSpiegel.height);
     }
-    if (halle) halle.spiegelUni.uSpiegelSt.value = this.spiegel ? 1 : 0;
+    if (halle) halle.spiegelUni.uSpiegelSt.value = this.spiegel ? (halle.bodenArt === 'arena' ? 0.4 : 1) : 0;
   },
   zielBrauchbar(rt) {
     try { renderer.setRenderTarget(rt); const gl = renderer.getContext(), ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; renderer.setRenderTarget(null); return ok; }
@@ -7565,7 +7689,7 @@ const UI = {
         ${zeile(t('schwierigkeit'), this.schwierigkeitChips())}
         ${zeile(t('e_kamera'), chips('kam', ['auto', 'broadcast', 'schuetze', 'torwart'], Einst.kamera, w => t('k_' + w)))}
         ${zeile(t('e_qualitaet'), chips('q', ['niedrig', 'mittel', 'hoch'], Config.grafik.qualitaet, w => t('q_' + w)))}
-        ${zeile(t('e_boden'), chips('bd', ['parkett', 'kunststoff'], Config.grafik.boden, w => t('q_' + w)))}
+        ${zeile(t('e_boden'), chips('bd', ['arena', 'parkett', 'kunststoff'], Config.grafik.boden, w => t('q_' + w)))}
         ${zeile(t('e_touch'), chips('ts', ['pad', 'gesten'], Einst.touchSteuerung, w => t('ts_' + w)))}
         ${zeile(t('e_zielhilfe'), `<input type="checkbox" data-b="zielhilfe" ${Einst.zielhilfe ? 'checked' : ''}>`)}
         ${zeile(t('e_wiederholung'), `<input type="checkbox" data-b="wiederholung" ${Einst.wiederholung ? 'checked' : ''}>`)}

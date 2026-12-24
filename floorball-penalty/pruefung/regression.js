@@ -136,7 +136,7 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
     pruef('Parcours: Wertung und Bestwert', /Punkte/.test(pr.text) && /Fehler [1-9]/.test(pr.text) && !!pr.best, pr.text.slice(0, 160) + ' | gespeichert ' + pr.best);
     await p.click('.parcoursErg [data-menue]'); await p.waitForTimeout(200);
     const weg = await p.evaluate(() => ({ boden: window.__fps.halle.bodenArt, koerper: document.body.classList.contains('parcours'), sichtbar: window.__fps.Parcours.gruppe.visible }));
-    pruef('Parcours: Aufräumen beim Verlassen', weg.boden === 'parkett' && !weg.koerper && !weg.sichtbar, JSON.stringify(weg));
+    pruef('Parcours: Aufräumen beim Verlassen', weg.boden === 'arena' && !weg.koerper && !weg.sichtbar, JSON.stringify(weg));
   });
 
   // 5c) Freies Training: kein Zeitlimit, keine Torhüterraum-Regel, beliebig viele Schüsse mit Ballrückgabe, Hütchen optional
