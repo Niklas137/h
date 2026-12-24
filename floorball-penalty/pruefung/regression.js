@@ -672,7 +672,7 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
     const da = await q.waitForFunction(() => window.__fps, null, { timeout: 120000 }).then(() => true, () => false);
     const r = da ? await q.evaluate(() => { const t = window.__fps.Regeltests.ausfuehren(); return { ok: t.every(x => x.ok), n: t.length, rev: window.__fps.THREE.REVISION }; }) : null;
     // Realistischer Spieler im freien Training: Modell eingebettet, Gangarten nach Tempo, Hände am Schläger, nach Moduswechsel wieder die bisherige Figur
-    let laufTief = null, kn = null;
+    let laufTief = null, kn = null, raender = null;
     let rs = null;
     if (da) {
       await q.evaluate(() => window.__fps.Spiel.starteFrei(false, false));
@@ -767,6 +767,12 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
         for (let k = 0; k < 60 * 12; k++) { S.schritt(1 / 60); if (M.phase !== 'spiel') continue; for (const e of M.ents) { const f = e.s.fig, R = f.real; if (!R || f.torwart || R.v < 2 || R.v > 4.4) continue; const g = f.groesse || 1, a = W(R.b.LeftFoot).sub(W(R.b.RightFoot)), y = Math.atan2(new V(0, 0, 1).applyQuaternion(f.wurzel.getWorldQuaternion(new F.THREE.Quaternion())).x, new V(0, 0, 1).applyQuaternion(f.wurzel.getWorldQuaternion(new F.THREE.Quaternion())).z) + (R.twist || 0), q = (a.x * Math.cos(y) - a.z * Math.sin(y)) / g;
           r.n++; r.h += W(R.b.Hips).y / g; r.b += q; if (q < -0.02) r.kreuz++; if (Math.min(W(R.b.LeftToeBase).y, W(R.b.RightToeBase).y) < -0.01) r.boden++; } }
         F.Bild.ohneRender = false; return { n: r.n, huefte: +(r.h / r.n).toFixed(3), breit: +(r.b / r.n).toFixed(3), kreuz: +(r.kreuz / r.n).toFixed(4), boden: r.boden }; });
+      // Torwartkleidung: Hose, Bündchen und Kniepolster enden an geraden Kanten (freie Netzränder liegen auf der Schnittebene, keine Zacken)
+      raender = await q.evaluate(() => { const F = window.__fps, k = Object.entries(F.RealSpieler.kleid || {}).find(([n]) => n.startsWith('tw|')); if (!k) return null;
+        const g = k[1], P = g.attributes.position, I = g.index, key = i => [P.getX(i), P.getY(i), P.getZ(i)].map(v => Math.round(v * 2e4)).join(), o = {};
+        for (const [name, gi] of [['hose', 1], ['polster', 4], ['aermel', 2]]) { const G = g.groups.find(x => x.materialIndex === gi), E = new Map(); for (let t = G.start; t < G.start + G.count; t += 3) for (let k = 0; k < 3; k++) { const a = I.getX(t + k), b = I.getX(t + (k + 1) % 3), q = [key(a), key(b)].sort().join('|'); E.set(q, E.has(q) ? null : [a, b]); }
+          const h = (i) => gi === 2 ? (Math.abs(P.getX(i)) - 0.525) * 0.539 - (P.getY(i) - 1.13) * 0.539 + (P.getZ(i) - 0.22) * 0.647 : P.getY(i), R = []; E.forEach(v => { if (v) for (const i of v) { const w = h(i); if (P.getX(i) > 0 && (gi === 1 ? w < 0.3 : gi === 2 ? w > -0.02 : w < 0.5)) R.push(w); } });
+          o[name] = { n: R.length, welle: +((Math.max(...R) - Math.min(...R)) * 1000).toFixed(1) }; } return o; });   // Höhenunterschied des Randes in mm
       // Torhüter-Grundstellung wie in der Videovorlage (nur sichtbar) und Modelle in der Wiederholung
       await q.evaluate(() => { const F = window.__fps, L = F.TeamDB.liste; F.Spiel.starteMatch(L[1], L[5], null); for (const e of [F.Spiel.torwart, F.Spiel.schuetze]) F.RealSpieler.aktivieren(e.fig); });   // Modell nach der Abschaltprüfung wieder anlegen
       await q.waitForFunction(() => { const S = window.__fps.Spiel; return S.torwart.fig.real && S.schuetze.fig.real; }, null, { timeout: 60000 });
@@ -786,6 +792,7 @@ const pruef = (name, ok, info = '') => { erg.push({ name, ok: !!ok, info }); con
       await q.evaluate(() => { const F = window.__fps; F.Spiel.abbrechen && F.Spiel.abbrechen(); });
     }
     await ctx.close();
+    pruef('Torwartkleidung: Ränder von Hose, Kniepolster und Bündchen ohne Zacken', raender && Object.values(raender).every(x => x.n >= 20 && x.welle < 6), JSON.stringify(raender));
     const r3 = (o) => JSON.stringify(o, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v);
     pruef('Torhüter kniet aufrecht wie in der Videovorlage, Trefferzonen unverändert', kn && kn.kapselDiff < 1e-6 && kn.ein.schenkel < 15 && kn.aus.schenkel > kn.ein.schenkel + 5 && kn.ein.rumpf < 20 && kn.ein.knieAussen > 0.13 && kn.ein.knieAussen < 0.26 && kn.ein.fussAussen > kn.ein.knieAussen + 0.1, kn ? r3({ ein: kn.ein, aus: kn.aus, kapselDiff: kn.kapselDiff }) : 'nicht geladen');
     pruef('Wiederholung: Modelle bewegen sich wie live', kn && kn.n >= 10 && kn.maxAb < 0.05 && kn.weg > 0.1, kn ? r3({ n: kn.n, maxAbweichung: kn.maxAb, bewegung: kn.weg }) : 'nicht geladen');
