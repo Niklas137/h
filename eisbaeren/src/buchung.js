@@ -56,12 +56,10 @@ function geruest() {
   <div class="meldung" role="status" aria-live="polite"></div>
   <dialog class="blatt" id="planblatt" aria-label="Sitzplan"></dialog>
   <dialog class="blatt schmal" id="besteblatt" aria-label="Beste Plätze finden"></dialog>
-  <dialog class="blatt" id="kasse" aria-label="Kasse"></dialog>`;
-  $('.spielwahl select').addEventListener('change', (e) => {
-    if (korb.length && !confirm('Der Warenkorb gilt nur für ein Spiel. Beim Wechsel wird er geleert.')) { e.target.value = spiel.id; return; }
-    leeren(); gehe('#/tickets/' + e.target.value);
-  });
-  wurzel.addEventListener('close', () => { if (!wurzel.hidden && !$('dialog[open]')) arena?.start(); }, true);
+  <dialog class="blatt" id="kasse" aria-label="Kasse"></dialog>
+  <dialog class="blatt schmal" id="wechselblatt" aria-label="Spiel wechseln">${blattkopf('Spiel wechseln?')}<p>Der Warenkorb gilt nur für ein Spiel. Beim Wechsel wird er geleert.</p><div class="blattfuss"><button class="knopf still" data-tu="zu">Hier bleiben</button><button class="knopf rot" data-tu="wechseln">Leeren und wechseln</button></div></dialog>`;
+  $('.spielwahl select').addEventListener('change', (e) => { if (korb.length) zeigeBlatt($('#wechselblatt')); else gehe('#/tickets/' + e.target.value); });
+  wurzel.addEventListener('close', (e) => { if (e.target.id === 'wechselblatt') $('.spielwahl select').value = spiel.id; if (!wurzel.hidden && !$('dialog[open]')) arena?.start(); }, true);
   wurzel.addEventListener('click', klick);
   wurzel.addEventListener('submit', absenden);
   wurzel.addEventListener('change', (e) => {
@@ -198,7 +196,7 @@ function klick(e) {
     suitedazu: () => { dazu(Array.from({ length: menge }, () => ({ pk: 'suite', tarif: 0 }))); menge = 1; geaendert(); },
     rang: () => { const b = BLOECKE[sicht.n], m = (x) => [(x.mi[0] + x.ma[0]) / 2, (x.mi[1] + x.ma[1]) / 2], w = (x) => Math.atan2(...m(x)), a = w(b); const ziel = b.rang === 'oben' ? 'unten' : 'oben'; const diff = (x) => { const q = Math.abs(w(x) - a); return Math.min(q, 2 * Math.PI - q); }; zuBlock(Object.values(BLOECKE).filter((x) => x.rang === ziel && !x.aus).sort((x, y) => diff(x) - diff(y))[0].name); },
     laenger: () => { ende = Date.now() + HALTEZEIT_MIN * 6e4; uhr(); }, zahlen: () => bezahlt(), abbruch: () => { schritt = 3; kasse(); melde('Zahlung abgebrochen. Deine Plätze bleiben reserviert.'); },
-    fertig: () => { $('#kasse').close(); }, kalender,
+    fertig: () => { $('#kasse').close(); }, wechseln: () => { const ziel = $('.spielwahl select').value; leeren(); $('#wechselblatt').close(); gehe('#/tickets/' + ziel); }, kalender,
   })[d.tu]?.();
 }
 const blattkopf = (t) => `<div class="blattkopf"><h2>${t}</h2><button class="rund" data-tu="zu" aria-label="Schließen">✕</button></div>`;

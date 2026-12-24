@@ -40,12 +40,17 @@ const T = {
     await p.focus('.plan [data-block="207"]'); await p.keyboard.press('Enter'); await p.click('[data-sitz]'); assert.match(await p.textContent('.meldung'), /Mehr als 8/);
     await p.clock.runFor(9 * 60e3); await p.click('.blattfuss [data-tu=kasse]'); assert.ok(await p.isVisible('.laenger')); await p.clock.runFor(70e3); assert.match(await p.textContent('.meldung'), /abgelaufen/); assert.ok(await p.isHidden('.korbknopf'));
     await p.click('.bu-oben [data-tu=beste]'); await p.selectOption('[name=n]', '4'); await p.click('#besteblatt form button'); assert.equal(await p.locator('[data-sitz][aria-pressed=true]').count(), 4);
+    await p.keyboard.press('Escape'); for (const width of [1280, 960, 840, 700, 390, 320]) { await p.setViewportSize({ width, height: 640 }); assert.ok(await p.evaluate(() => { const [k, d] = ['.korbknopf', '.bu-demo'].map((q) => document.querySelector(q).getBoundingClientRect()); return k.width > 0 && d.width > 0 && k.right <= innerWidth && (k.bottom <= d.top || k.left >= d.right); }), `Warenkorb-Knopf verdeckt bei ${width} px`); }
   },
   async einbettung() { // Vorschau in einer App: iframe mit srcdoc, Formulare und Speicher gesperrt. Klickweg bis zum Ticket
     const p = await seite(); await p.setContent('<body style="margin:0"><iframe sandbox="allow-scripts" style="border:0;width:1100px;height:700px"></iframe>'); await p.evaluate((h) => { document.querySelector('iframe').srcdoc = h; }, readFileSync('dist/index.html', 'utf8'));
     const f = await (await p.$('iframe')).contentFrame(); await f.click('#nav a[href="#/spiele"]'); assert.equal(await f.textContent('h1'), 'Spiele'); assert.equal(await f.getAttribute('#nav a[href="#/spiele"]', 'aria-current'), 'page');
     await f.click('#nav a[href="#/arena"]'); assert.equal(await f.locator('.schnitt image').count(), 1); await f.click('#nav a[href="#/tickets"]'); await f.waitForFunction(() => window.EBB?.arena); await f.waitForTimeout(500);
-    await f.click('.bu-oben [data-tu=beste]'); await f.selectOption('[name=n]', '2'); await f.click('#besteblatt form button'); await bezahlen(f); assert.equal(await f.locator('.ticket').count(), 2);
+    const beste = async () => { await f.click('.bu-oben [data-tu=beste]'); await f.selectOption('[name=n]', '2'); await f.click('#besteblatt form button'); };
+    await beste(); const wahl = f.locator('.spielwahl select'), alt = await wahl.inputValue(); // Spielwechsel mit vollem Warenkorb: erst bleiben, dann wechseln
+    await wahl.selectOption({ index: 1 }); await f.click('#wechselblatt .blattfuss [data-tu=zu]'); await f.waitForFunction((x) => document.querySelector('.spielwahl select').value === x, alt); assert.ok(await f.isVisible('.korbknopf'));
+    await wahl.selectOption({ index: 1 }); await f.click('#wechselblatt [data-tu=wechseln]'); assert.notEqual(await wahl.inputValue(), alt); assert.ok(await f.isHidden('.korbknopf'));
+    await beste(); await bezahlen(f); assert.equal(await f.locator('.ticket').count(), 2);
   },
 };
 for (const [n, f] of Object.entries(T)) if (!nur || nur === n) { try { await f(); console.log('ok   ', n); } catch (e) { process.exitCode = 1; console.log('FEHLER', n, e.message.split('\n').slice(0, 4).join(' ')); } }
