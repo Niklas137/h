@@ -1922,17 +1922,50 @@ function hosenShader(m, breite, oben) {
       { float w = abs(atan(vRuhe.z - 0.02, max(abs(vRuhe.x) - 0.07, 0.001))) - uBr * (1.0 + 2.0 * max(0.0, 0.92 - vRuhe.y)); float k = fwidth(w) + 1e-4;
         diffuseColor.rgb = mix(diffuseColor.rgb, uPas, 1.0 - smoothstep(0.075 - k, 0.075 + k, w)); diffuseColor.rgb = mix(diffuseColor.rgb, uEin, 1.0 - smoothstep(-k, k, w)); }`); };
 }
-/** Hallenschuhe umfärben: Obermaterial, Seitenteile/Sohlenrand und Markenzeichen der Vorlagetextur ersetzen. */
+/** Hallenschuh des Modells, frei gezeichnet (keine Marke): Obermaterial, Fersenkappe, Seitenteil, Zehenkappe, Zunge, Schnürung, Futter und Sockenschaft
+ *  in der Abwicklung des Schuhnetzes (Einheit 0–1, spiegelbildlich um x = 0,5). Sohle und Zwischensohle malt schuhShader nach der Höhe über dem Boden. */
 function modellSchuhTextur(vorlage, basis, akzent, socke) {
   return texMerken(['msch', basis, akzent, socke].join('|'), () => {
-    const N = 512, [c, g] = leinwand(N, N); g.drawImage(vorlage.image, 0, 0, N, N); const D = g.getImageData(0, 0, N, N), d = D.data, a = hexZuRgb(basis), b = hexZuRgb(akzent), L = [[150, 270], [160, 520], [285, 745], [330, 800]];
-    const kante = y => { for (let k = 0; k < L.length - 1; k++) if (y <= L[k + 1][1]) return mix(L[k][0], L[k + 1][0], klemme((y - L[k][1]) / (L[k + 1][1] - L[k][1]), 0, 1)); return 400; };
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 4, x = i / N * 800, y = j / N * 800; if (x > 605 && y > 675) { const so = hexZuRgb(socke), h = klemme((d[o] + d[o + 1] + d[o + 2]) / 480, 0.75, 1.1); for (let q = 0; q < 3; q++) d[o + q] = klemme(so[q] * h, 0, 255); continue; }   // Stutzen am Knöchel
-      const R = d[o], G = d[o + 1], B = d[o + 2], aussen = y > 215 && Math.min(x, 800 - x) < kante(y), logo = x > 365 && x < 405 && y > 635 && y < 668;
-      if (y < 215 ? B < R + 25 && !(R > 120 && R > B + 40) : !(B > R + 22 || aussen || logo)) continue;
-      const h = logo ? 0.85 : klemme(0.55 + (0.3 * R + 0.59 * G + 0.11 * B) / 255 * 1.5, 0.5, 1.35), f = aussen || y < 215 ? b : a; d[o] = klemme(f[0] * h, 0, 255); d[o + 1] = klemme(f[1] * h, 0, 255); d[o + 2] = klemme(f[2] * h, 0, 255); }
-    g.putImageData(D, 0, 0); const t = texturAus(c); t.flipY = false; t.wrapS = vorlage.wrapS; t.wrapT = vorlage.wrapT; return t;
+    const N = 1024, [c, g] = leinwand(N, N), hell = helligkeit(basis) > 0.55, dunkel = (f, a) => mischeFarbe(f, '#0b0d12', a), licht = (f, a) => mischeFarbe(f, '#ffffff', a);
+    const form = (pts, f, rand) => { for (const s of [0, 1]) { g.beginPath(); pts.forEach((q, i) => { const x = (s ? 1.0 - q[0] : q[0]) * N, y = q[1] * N; if (!i) g.moveTo(x, y); else if (q.length > 2) g.quadraticCurveTo((s ? 1.0 - q[2] : q[2]) * N, q[3] * N, x, y); else g.lineTo(x, y); }); g.closePath(); if (f) { g.fillStyle = f; g.fill(); } if (rand) { g.strokeStyle = rand; g.lineWidth = 3; g.stroke(); } } };
+    const naht = hell ? 'rgba(20,26,40,.28)' : 'rgba(255,255,255,.22)';
+    g.fillStyle = basis; g.fillRect(0, 0, N, N);
+    // feines Strickgewebe
+    for (let y = 0; y < N; y += 8) for (let x = (y / 8) % 2 * 5; x < N; x += 10) { g.fillStyle = hell ? 'rgba(20,28,46,.10)' : 'rgba(255,255,255,.07)'; g.fillRect(x, y, 5, 3); }
+    // Zehenkappe
+    g.fillStyle = dunkel(basis, hell ? 0.1 : 0.25); g.strokeStyle = naht; g.lineWidth = 3; g.beginPath(); g.moveTo(0.2 * N, 0.84 * N); g.quadraticCurveTo(0.5 * N, 0.9 * N, 0.8 * N, 0.84 * N); g.lineTo(0.76 * N, N); g.lineTo(0.24 * N, N); g.closePath(); g.fill(); g.stroke();
+    // Fersenkappe und schräges Seitenteil in der Akzentfarbe
+    form([[0, 0.25], [0.31, 0.25], [0.275, 0.36, 0.27, 0.3], [0.07, 0.47, 0.2, 0.44], [0, 0.47]], akzent, naht);
+    form([[0.34, 0.6], [0.385, 0.66], [0.1, 0.76, 0.22, 0.66], [0.06, 0.66], [0.34, 0.6, 0.2, 0.62]], akzent, naht);
+    // Ösenleiste, Zunge
+    form([[0.345, 0.5], [0.42, 0.52], [0.43, 0.77], [0.5, 0.8, 0.45, 0.8], [0.5, 0.835], [0.385, 0.76, 0.4, 0.83], [0.345, 0.5, 0.375, 0.62]], dunkel(basis, hell ? 0.14 : 0.35), naht);
+    form([[0.5, 0.47], [0.42, 0.5], [0.43, 0.75], [0.5, 0.785, 0.44, 0.78]], hell ? dunkel(basis, 0.06) : licht(basis, 0.1), null);
+    // Futter und Kragen
+    form([[0.5, 0.2], [0.29, 0.2], [0.285, 0.36, 0.265, 0.3], [0.36, 0.475, 0.3, 0.44], [0.5, 0.495, 0.42, 0.495]], '#20242e', akzent);
+    // Schnürung: überkreuzt, dann Querriegel mit Schatten; Ösen
+    const senkel = hell ? '#ffffff' : '#f2f2ef', riegel = (x1, y1, x2, y2) => { g.lineCap = 'round'; g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 17; g.beginPath(); g.moveTo(x1 * N, y1 * N + 5); g.lineTo(x2 * N, y2 * N + 5); g.stroke(); g.strokeStyle = senkel; g.lineWidth = 12; g.beginPath(); g.moveTo(x1 * N, y1 * N); g.lineTo(x2 * N, y2 * N); g.stroke(); };
+    for (let k = 0; k < 5; k++) { const y = 0.555 + k * 0.045; for (const s of [-1, 1]) { g.fillStyle = '#14171f'; g.beginPath(); g.arc((0.5 + s * 0.092) * N, y * N, 9, 0, 7); g.fill(); } if (k < 4) { riegel(0.408, y, 0.592, y + 0.045); riegel(0.592, y, 0.408, y + 0.045); } }
+    riegel(0.408, 0.555, 0.592, 0.555);
+    // Sockenschaft mit Rippung
+    g.fillStyle = socke; g.fillRect(0.768 * N, 0.852 * N, N, N); g.fillStyle = 'rgba(0,0,0,.10)'; for (let x = 0.77 * N; x < N; x += 7) g.fillRect(x, 0.852 * N, 2.5, N);
+    const t = texturAus(c); t.flipY = false; t.wrapS = vorlage.wrapS; t.wrapT = vorlage.wrapT; return t;
   });
+}
+/** Sohle nach der Ruhehaltung: Laufsohle aus Naturgummi mit Profil, helle Zwischensohle, dünne Akzentlinie – überall gleich hoch, an Spitze und Ferse hochgezogen. */
+function schuhShader(m) {
+  m.userData.akz = { value: new THREE.Color('#ffffff') };
+  m.onBeforeCompile = (sh) => { ruheVaryings(sh); sh.uniforms.uAkz = m.userData.akz;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uAkz;').replace('#include <map_fragment>', `#include <map_fragment>
+      { float hub = 0.011 * smoothstep(0.14, 0.23, vRuhe.z) + 0.008 * smoothstep(-0.02, -0.055, vRuhe.z), h = vRuhe.y - hub, k = fwidth(h) + 1e-5, n = fwidth(vRuheN.y) + 1e-3;
+        float fern = smoothstep(0.0025, 0.0008, fwidth(vRuhe.z));   // Profil in der Ferne ausblenden (kein Flimmern)
+        float zick = abs(fract(vRuhe.z / 0.011 + abs(fract(vRuhe.x / 0.022) - 0.5) * 1.2) - 0.5) * 2.0;
+        vec3 gummi = vec3(0.30, 0.155, 0.062) * mix(1.0, mix(0.62, 1.12, smoothstep(0.3, 0.45, zick)), fern);
+        diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0275, 0.034, h));                          // Schattenfuge über der Sohle
+        diffuseColor.rgb = mix(uAkz, diffuseColor.rgb, smoothstep(0.0275 - k, 0.0275 + k, h));
+        diffuseColor.rgb = mix(vec3(0.80), diffuseColor.rgb, smoothstep(0.0235 - k, 0.0235 + k, h));
+        diffuseColor.rgb = mix(gummi, diffuseColor.rgb, min(smoothstep(0.0095 - k, 0.0095 + k, h), smoothstep(-0.8 - n, -0.8 + n, normalize(vRuheN).y)));
+        if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.012, 0.014, 0.02); }   // Schuhinneres`); };
+  m.customProgramCacheKey = () => 'schuh';
 }
 /** Ärmel: u um den Arm, v vom Ärmelende (0) bis zur Schulter (1). */
 function aermelTextur(F, lang) {
@@ -2942,15 +2975,15 @@ function kleideKoerper(netz, art) {
   const K0 = 0.36, K1 = 0.68, SAUM = 0.25;   // das Körpernetz endet gezackt bei 0,238–0,247 m, darunter ist der Schuhschaft
   // Bündchen endet BUND (m) hinter dem Handgelenk
   const BUND = 0.014, HA = new V3(0.539, -0.539, 0.647), handAb = (x, y, z) => (Math.abs(x) - 0.525) * HA.x + (y - 1.13) * HA.y + (z - 0.22) * HA.z, amArm = (d) => (x, y, z) => Math.abs(x) > 0.4 ? handAb(x, y, z) - d : 1;
-  const g0 = art === 'tw' ? schneideNetz(netz.geometry, [amArm(BUND), amArm(BUND - 0.006), amArm(BUND - 0.014), SAUM, SAUM + 0.008, SAUM + 0.02, K0, K0 + 0.006, K0 + 0.018, K1 - 0.018, K1 - 0.006, K1]) : netz.geometry, namen = netz.skeleton.bones.map(b => b.name), P0 = g0.attributes.position, N0 = g0.attributes.normal, SI = g0.attributes.skinIndex, SW = g0.attributes.skinWeight, UV0 = g0.attributes.uv, n = P0.count;
+  const g0 = art === 'tw' ? schneideNetz(netz.geometry, [amArm(BUND), amArm(BUND - 0.006), amArm(BUND - 0.014), SAUM, SAUM + 0.008, SAUM + 0.02, K0, K0 + 0.006, K0 + 0.018, K1 - 0.018, K1 - 0.006, K1]) : schneideNetz(netz.geometry, [SAUM, SAUM + 0.015]), namen = netz.skeleton.bones.map(b => b.name), P0 = g0.attributes.position, N0 = g0.attributes.normal, SI = g0.attributes.skinIndex, SW = g0.attributes.skinWeight, UV0 = g0.attributes.uv, n = P0.count;
   const teil = namen.map(k => /UpLeg|HipJoint/.test(k) ? 1 : /(Left|Right)Leg$/.test(k) ? 2 : /(Left|Right)Arm$/.test(k) ? 3 : /ForeArm$/.test(k) ? 4 : /(Left|Right)Hand|Thumb|Finger|F\d_\d/.test(k) ? 5 : 0);
   const unterschenkel = [namen.findIndex(k => /LeftLeg$/.test(k)), namen.findIndex(k => /RightLeg$/.test(k))];
   const anteil = (i, t) => { let w = 0; for (let k = 0; k < 4; k++) if (t.includes(teil[SI.getComponent(i, k)])) w += SW.getComponent(i, k); return w; };
-  const saumMitte = [1, -1].map(v => { const m = new V3(); let z = 0; if (art === 'tw') for (let i = 0; i < n; i++) if (P0.getX(i) * v > 0 && Math.abs(P0.getY(i) - SAUM) < 1e-5) { m.x += P0.getX(i); m.z += P0.getZ(i); z++; } return m.multiplyScalar(1 / (z || 1)); });
+  const saumMitte = [1, -1].map(v => { const m = new V3(); let z = 0; for (let i = 0; i < n; i++) if (P0.getX(i) * v > 0 && Math.abs(P0.getY(i) - SAUM) < 1e-5) { m.x += P0.getX(i); m.z += P0.getZ(i); z++; } return m.multiplyScalar(1 / (z || 1)); });
   const pos = [], uv = [], si = [], sw = [], lang = [[], [], [], [], []], p = new V3(), q = new V3(), I = g0.index;
   // Hosenbein reicht über den Knöchel bis auf den Schuh, Ärmelbund bis ans Handgelenk
   const dazu = (i, d, u) => { p.fromBufferAttribute(P0, i).addScaledVector(q.fromBufferAttribute(N0, i), d); if (art === 'tw' && p.y < 0.36) { const f = glatt((0.36 - p.y) / 0.12) * (u ? 1 : anteil(i, [1, 2])); p.y -= 0.09 * f; if (u) { const m = saumMitte[P0.getX(i) > 0 ? 0 : 1], e = 0.16 * f; p.x += (m.x - p.x) * e; p.z += (m.z - p.z) * e; } else p.z += 0.012 * f; }   // Hosenbein läuft zum Knöchel schmal zu
-    if (art === 'feld' && u && p.y < 0.36) { const f = glatt((0.36 - p.y) / 0.13); p.y -= 0.07 * f; p.addScaledVector(q, 0.006 * f); }   // Stutzen läuft bis in den Schuhkragen
+    if (art === 'feld' && u && p.y < 0.36) { const f = glatt((0.36 - p.y) / 0.13); const m = saumMitte[P0.getX(i) > 0 ? 0 : 1], e = 0.17 * f; p.y -= 0.08 * f; p.x += (m.x - p.x) * e; p.z += (m.z - 0.004 - p.z) * e; }   // Stutzen läuft bis in den Schuhkragen
     pos.push(p.x, p.y, p.z); if (u) uv.push(u[0], u[1]); else uv.push(UV0.getX(i), UV0.getY(i)); const starr = art === 'tw' && u && P0.getY(i) < 0.36 ? unterschenkel[P0.getX(i) > 0 ? 0 : 1] : -1;   // Hosenbein folgt dem Schienbein, nicht dem gestreckten Fuß
     for (let k = 0; k < 4; k++) { const j = SI.getComponent(i, k); si.push(starr >= 0 && !teil[j] ? starr : j); sw.push(SW.getComponent(i, k)); } return pos.length / 3 - 1; };
   // Dicke der Schicht über der Haut (m)
@@ -2977,6 +3010,7 @@ function kleideKoerper(netz, art) {
   // Kniepolster des Torhüters: dicke, gerippte Schale von der Wade bis zum unteren Oberschenkel, an den Rändern geschlossen
   const polster = (i) => { const y = P0.getY(i), t = klemme((y - K0) / (K1 - K0), 0, 1), vorn = klemme(N0.getZ(i), 0, 1); return 0.018 + (0.034 + 0.024 * vorn) * Math.pow(Math.sin(Math.PI * t), 0.3) + 0.005 * Math.abs(Math.sin(t * Math.PI * 5)); };
   const hoseD = (i) => { const y = P0.getY(i); const d = dicke(i); return y > 0.36 ? mix(d, Math.min(d, 0.008), glatt((y - 0.6) / 0.05)) : mix(0.004, mix(0.022, d, glatt((y - 0.27) / 0.09)), Math.sqrt(klemme((y - SAUM) / 0.02, 0, 1))); };   // Saum rundum gleich dick, unten nach innen umgeschlagen; oben flach unter Kniepolster und kurzer Hose, damit nichts durchsticht
+  const stutzenD = (i) => mix(0.0015, 0.0055, glatt((P0.getY(i) - SAUM) / 0.06));
   const bund = (i) => mix(0.001, Math.max(dicke(i), 0.0155), Math.sqrt(klemme((BUND - handweg(i)) / 0.014, 0, 1)));   // am Rand nach innen umgeschlagen
   for (let k = 0; k < I.count; k += 3) {
     const a = I.getX(k), b = I.getX(k + 1), c = I.getX(k + 2);
@@ -2985,7 +3019,8 @@ function kleideKoerper(netz, art) {
       const amHand = [a, b, c].every(i => Math.abs(P0.getX(i)) > 0.4 && handweg(i) > -0.07), bis = [a, b, c].every(i => handweg(i) < BUND + 1e-5);
       if (g === 1) tri(1, a, b, c, hoseD); else if (g === 2 && !amHand) tri(g, a, b, c, dicke); else if (!amHand || !bis || Math.max(handweg(a), handweg(b), handweg(c)) > -0.03) lang[amHand ? 3 : g].push(a, b, c);   // Handschuh läuft unter das Bündchen
       if (g !== 1 && amHand && bis && abw.has(a) && abw.has(b) && abw.has(c)) tri(2, a, b, c, bund); }
-    else { lang[0].push(a, b, c); const y = Math.min(P0.getY(a), P0.getY(b), P0.getY(c)); if (y < 0.48 && abw.has(a) && abw.has(b) && abw.has(c)) tri(1, a, b, c, () => 0.0055); }
+    else { const y = Math.min(P0.getY(a), P0.getY(b), P0.getY(c)); if (Math.max(P0.getY(a), P0.getY(b), P0.getY(c)) < SAUM + 1e-5) continue; lang[0].push(a, b, c);   // gezackter Netzrand am Knöchel entfällt, der Stutzen schließt glatt am Schuhschaft an
+      if (y < 0.48 && abw.has(a) && abw.has(b) && abw.has(c)) tri(1, a, b, c, stutzenD); }
   }
   // v der Stutzen nicht begrenzen: oberhalb des Bunds schneidet der Shader glatt ab
   const g = new THREE.BufferGeometry(), idx = [].concat(...lang);
@@ -3053,7 +3088,7 @@ class RealFigur {
     this.mats = {};
     for (const m of this.netze) { const n = m.material.name; if (['Trikot', 'Hose', 'Haut', 'Haare', 'Brauen', 'Schuhe'].includes(n)) { m.material = m.material.clone(); m.material.name = n; } this.mats[n] = m.material; }
     this.obj.updateMatrixWorld(true); this.kopfInv = this.b.Head.matrixWorld.clone().invert().multiply(this.obj.matrixWorld);
-    trikotShader(this.mats.Trikot, fig.torwart); hosenShader(this.mats.Hose, fig.torwart ? 0.22 : 0.5, fig.torwart ? 0.99 : 1.02); this.schuhVorlage = this.mats.Schuhe.map;
+    trikotShader(this.mats.Trikot, fig.torwart); hosenShader(this.mats.Hose, fig.torwart ? 0.22 : 0.5, fig.torwart ? 0.99 : 1.02); this.schuhVorlage = this.mats.Schuhe.map; schuhShader(this.mats.Schuhe);
     this.akt = {}; for (const c of [...R.clips.filter(c => c.name !== 'enttaeuscht'), ...R.enttClips()]) { if (/^annahme/.test(c.name)) continue; const a = this.mixer.clipAction(c); a.play(); a.paused = true; a.setEffectiveWeight(0); this.akt[c.name] = a; }
     // Ballannahme (Putt-Ansprechhaltung): additiv über dem Gang, nur Oberkörper – die Beine laufen weiter
     this.add = {}; for (const c of R.annahmeClips()) { const a = this.mixer.clipAction(c, undefined, THREE.AdditiveAnimationBlendMode); a.play(); a.paused = true; a.setEffectiveWeight(0); this.add[c.name] = a; }
@@ -3279,7 +3314,7 @@ class RealFigur {
     const c = new THREE.Color(), tint = (hex, ref, max) => { c.set(hex); return [klemme(c.r / ref[0], 0.2, max), klemme(c.g / ref[1], 0.2, max), klemme(c.b / ref[2], 0.2, max)]; };
     const lin = (v) => Math.pow(v / 255, 2.2);   // Texturmittel (sRGB) in lineare Farbe
     if (this.mats.Haut) this.mats.Haut.color.setRGB(...tint(A.haut, [lin(224), lin(168), lin(137)], 1.25));
-    const sch = this.fig.torwart ? ['#eceeee', this.fig.teamFarben.trikot] : A.schuh; if (sch && this.schuhVorlage) this.mats.Schuhe.map = modellSchuhTextur(this.schuhVorlage, sch[0], sch[1], this.fig.torwart ? '#1c2233' : stutzenFarben(this.fig.teamFarben.trikot)[0]);
+    const sch = this.fig.torwart ? ['#eceeee', this.fig.teamFarben.trikot] : A.schuh; if (sch && this.schuhVorlage) this.mats.Schuhe.userData.akz.value.set(sch[1]); if (sch && this.schuhVorlage) this.mats.Schuhe.map = modellSchuhTextur(this.schuhVorlage, sch[0], sch[1], this.fig.torwart ? '#1c2233' : stutzenFarben(this.fig.teamFarben.trikot)[0]);
     this.haarLang(A);
     for (const n of ['Haare', 'Brauen']) if (this.mats[n]) this.mats[n].color.setRGB(...tint(A.haar, [lin(75), lin(60), lin(50)], 6));
   }

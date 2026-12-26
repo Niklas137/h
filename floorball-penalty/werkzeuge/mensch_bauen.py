@@ -296,7 +296,9 @@ bm.to_mesh(tr.data); bm.free()
 def proxy(pfad, name, mat):
     d = lies_mhclo(pfad); P = passe(d); v, vt, f, ft, _ = lies_obj(d['obj'])
     return netz(name, P, f, ft, vt, gewichte_proxy(d), [mat])
-proxy(os.path.join(SYS, 'clothes', 'shoes06', 'shoes06.mhclo'), 'Schuhe', material('Schuhe', bild=os.path.join(SYS, 'clothes', 'shoes06', 'shoes06_diffuse.png'), rauh=0.55))
+# Schuh: nur die Form; das mitgelieferte Foto zeigt einen Markenschuh, das Spiel zeichnet die Textur selbst (modellSchuhTextur). Platzhalter 8 × 8 grau
+neutral = bpy.data.images.new('schuh_neutral', 8, 8); neutral.generated_color = (0.5, 0.5, 0.5, 1); neutral.filepath_raw = os.path.join(bpy.app.tempdir, 'schuh_neutral.png'); neutral.file_format = 'PNG'; neutral.save()
+proxy(os.path.join(SYS, 'clothes', 'shoes06', 'shoes06.mhclo'), 'Schuhe', material('Schuhe', bild=neutral.filepath_raw, rauh=0.55))
 proxy(os.path.join(SYS, 'hair', 'short02', 'short02.mhclo'), 'Haare', material('Haare', bild=os.path.join(SYS, 'hair', 'short02', 'short02_diffuse.png'), normal=os.path.join(SYS, 'hair', 'short02', 'short02_normal.png'), rauh=0.45, alpha=True))
 proxy(os.path.join(SYS, 'eyebrows', 'eyebrow001', 'eyebrow001.mhclo'), 'Brauen', material('Brauen', bild=os.path.join(SYS, 'eyebrows', 'eyebrow001', 'eyebrow001.png'), rauh=0.6, alpha=True))
 proxy(os.path.join(SYS, 'eyelashes', 'eyelashes01', 'eyelashes01.mhclo'), 'Wimpern', material('Wimpern', bild=os.path.join(SYS, 'eyelashes', 'eyelashes01', 'eyelashes01.png'), rauh=0.6, alpha=True))
